@@ -1,0 +1,42 @@
+<Window x:Class="DocScanTara.Views.DocumentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:DocScanTara.Views"
+        Title="عرض الكتاب" Height="800" Width="1250" WindowStartupLocation="CenterOwner" WindowState="Maximized"
+        FlowDirection="RightToLeft" Icon="/Assets/app.ico" Foreground="{StaticResource TextMain}" FontFamily="Segoe UI, Tahoma" FontSize="14" Background="{StaticResource Back}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="430"/>
+            <ColumnDefinition Width="5"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <DockPanel Background="White">
+            <Border DockPanel.Dock="Top" Background="{StaticResource Primary}" Padding="12,10">
+                <StackPanel>
+                    <TextBlock x:Name="HeaderText" Foreground="White" FontSize="17" FontWeight="Bold"/>
+                    <TextBlock x:Name="InfoText" Foreground="#DDE8F3" FontSize="12" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border DockPanel.Dock="Bottom" Padding="8" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">
+                <WrapPanel>
+                    <Button Content="حفظ التعديلات" Style="{StaticResource PrimaryButton}" Click="Save_Click"/>
+                    <Button Content="طباعة الصفحة" Click="Print_Click"/>
+                    <Button Content="فتح الملف" Click="Open_Click"/>
+                    <Button Content="حفظ نسخة..." Click="Export_Click"/>
+                    <Button Content="حذف" Style="{StaticResource DangerButton}" Click="Delete_Click"/>
+                    <Button Content="إغلاق" IsCancel="True" Click="Close_Click"/>
+                </WrapPanel>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid x:Name="FieldsGrid" Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" MinWidth="140"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                </Grid>
+            </ScrollViewer>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+        <v:PageViewer x:Name="Viewer" Grid.Column="2"/>
+    </Grid>
+</Window>

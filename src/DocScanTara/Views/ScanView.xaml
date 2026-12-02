@@ -1,0 +1,120 @@
+<UserControl x:Class="DocScanTara.Views.ScanView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1100" HorizontalAlignment="Left">
+            <TextBlock Text="المسح الضوئي" Style="{StaticResource Title}"/>
+
+            <!-- الأزرار الرئيسية -->
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="الخزانة:" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                        <ComboBox x:Name="CabinetBox" Width="150"/>
+                    </StackPanel>
+                    <WrapPanel>
+                        <Button x:Name="SingleButton" Click="Single_Click" Style="{StaticResource PrimaryButton}" Padding="22,12">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="مسح كتاب مفرد" FontSize="16"/>
+                                </StackPanel>
+                                <TextBlock Text="كل الصفحات = كتاب واحد" FontSize="12" Opacity="0.85"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BatchButton" Click="Batch_Click" Style="{StaticResource PrimaryButton}" Padding="22,12">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="مسح مجموعة (رزمة)" FontSize="16"/>
+                                </StackPanel>
+                                <TextBlock Text="تتقسم لكتب حسب الإعداد بالأسفل" FontSize="12" Opacity="0.85"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CancelButton" Content="إيقاف" Click="Cancel_Click" IsEnabled="False" Style="{StaticResource DangerButton}"/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+            <TextBlock x:Name="StatusText" Margin="10,0" FontWeight="SemiBold"/>
+
+            <!-- الإعدادات -->
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="320"/>
+                        <ColumnDefinition Width="30"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="320"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="ملف الإعدادات:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <DockPanel Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4">
+                        <Button DockPanel.Dock="Right" Content="حذف" Click="DeleteProfile_Click" Style="{StaticResource DangerButton}"/>
+                        <Button DockPanel.Dock="Right" Content="حفظ كإعداد جديد" Click="NewProfile_Click"/>
+                        <Button DockPanel.Dock="Right" Content="حفظ التعديلات" Click="SaveProfile_Click"/>
+                        <ComboBox x:Name="ProfilesBox" SelectionChanged="Profiles_SelectionChanged" Width="300" HorizontalAlignment="Left"/>
+                    </DockPanel>
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="نوع التعريف:" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                        <RadioButton x:Name="TwainRadio" Content="TWAIN" Margin="4,8" IsChecked="True" Checked="Driver_Checked"/>
+                        <RadioButton x:Name="WiaRadio" Content="WIA" Margin="12,8" Checked="Driver_Checked"/>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Grid.Column="3" Text="السكنر:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <DockPanel Grid.Row="1" Grid.Column="4">
+                        <Button DockPanel.Dock="Right" Content="⟳" Click="RefreshDevices_Click" ToolTip="تحديث قائمة السكنرات"/>
+                        <ComboBox x:Name="DeviceBox" DisplayMemberPath="Name"/>
+                    </DockPanel>
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="مصدر الورق:" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="2" Grid.Column="1" x:Name="SourceBox">
+                        <ComboBoxItem Content="زجاج السكنر (مسطح)"/>
+                        <ComboBoxItem Content="التغذية التلقائية — وجه واحد"/>
+                        <ComboBoxItem Content="التغذية التلقائية — وجهين"/>
+                    </ComboBox>
+
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="الألوان:" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="2" Grid.Column="4" x:Name="ColorBox">
+                        <ComboBoxItem Content="ملون"/>
+                        <ComboBoxItem Content="رمادي"/>
+                        <ComboBoxItem Content="أبيض وأسود (أصغر حجماً)"/>
+                    </ComboBox>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="الدقة (DPI):" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="3" Grid.Column="1" x:Name="DpiBox"/>
+
+                    <TextBlock Grid.Row="3" Grid.Column="3" Text="الفلاتر:" VerticalAlignment="Center"/>
+                    <WrapPanel Grid.Row="3" Grid.Column="4">
+                        <CheckBox x:Name="DeskewBox" Content="تعديل الميلان"/>
+                        <CheckBox x:Name="BlankBox" Content="حذف الصفحات الفارغة"/>
+                        <CheckBox x:Name="NativeUiBox" Content="واجهة السكنر الأصلية"/>
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="السطوع:" VerticalAlignment="Center"/>
+                    <Slider Grid.Row="4" Grid.Column="1" x:Name="BrightnessSlider" Minimum="-100" Maximum="100" TickFrequency="10"
+                            IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" Margin="4,10"/>
+                    <TextBlock Grid.Row="4" Grid.Column="3" Text="التباين:" VerticalAlignment="Center"/>
+                    <Slider Grid.Row="4" Grid.Column="4" x:Name="ContrastSlider" Minimum="-100" Maximum="100" TickFrequency="10"
+                            IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" Margin="4,10"/>
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="تقسيم الرزمة:" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="5" Grid.Column="1" x:Name="SplitBox">
+                        <ComboBoxItem Content="كل الرزمة كتاب واحد"/>
+                        <ComboBoxItem Content="كل عدد ثابت من الصفحات = كتاب"/>
+                        <ComboBoxItem Content="كل صفحة كتاب مستقل"/>
+                    </ComboBox>
+                    <TextBlock Grid.Row="5" Grid.Column="3" Text="صفحات لكل كتاب:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox Grid.Row="5" Grid.Column="4" x:Name="PerDocBox" Width="80" HorizontalAlignment="Left" FlowDirection="LeftToRight"/>
+                </Grid>
+            </Border>
+            <TextBlock Style="{StaticResource Hint}" Margin="10,0"
+                       Text="ملاحظة: بالمسح وجهين، كل ورقة = صفحتين. إذا السكنر ما يظهر جرّب WIA بدل TWAIN أو بالعكس."/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,37 @@
+{
+  "cabinets": [
+    {
+      "id": "incoming",
+      "name": "الوارد",
+      "basketPath": "",
+      "fields": [
+        { "key": "FILE_NO",       "label": "رقم الاضبارة",              "type": "Text", "suggest": true },
+        { "key": "DOC_NO",        "label": "رقم الكتاب",                "type": "Text", "required": true, "duplicateKey": true, "autoIncrement": true },
+        { "key": "DOC_DATE",      "label": "تاريخ الكتاب",              "type": "Date", "required": true, "duplicateKey": true },
+        { "key": "SUBJECT",       "label": "موضوع الكتاب",              "type": "Text", "suggest": true },
+        { "key": "FROM_ENTITY",   "label": "الجهة الوارد منها الكتاب",   "type": "Text", "suggest": true },
+        { "key": "PERSON",        "label": "اسم الشخص المعني",          "type": "Text", "suggest": true },
+        { "key": "ATTACHMENTS",   "label": "المرفقات",                  "type": "Text", "suggest": true },
+        { "key": "INVESTIGATION", "label": "مجلس تحقيقي",               "type": "Text", "suggest": true },
+        { "key": "INSPECTION",    "label": "جولات تفتيشية",             "type": "Text", "suggest": true },
+        { "key": "NOTES",         "label": "الملاحظات",                 "type": "Memo" }
+      ]
+    },
+    {
+      "id": "outgoing",
+      "name": "الصادر",
+      "basketPath": "",
+      "fields": [
+        { "key": "FILE_NO",       "label": "رقم الاضبارة",              "type": "Text", "suggest": true },
+        { "key": "DOC_NO",        "label": "رقم الكتاب",                "type": "Text", "required": true, "duplicateKey": true, "autoIncrement": true },
+        { "key": "DOC_DATE",      "label": "تاريخ الكتاب",              "type": "Date", "required": true, "duplicateKey": true },
+        { "key": "SUBJECT",       "label": "موضوع الكتاب",              "type": "Text", "suggest": true },
+        { "key": "TO_ENTITY",     "label": "الجهة المرسل إليها الكتاب",  "type": "Text", "suggest": true },
+        { "key": "PERSON",        "label": "اسم الشخص المعني",          "type": "Text", "suggest": true },
+        { "key": "ATTACHMENTS",   "label": "المرفقات",                  "type": "Text", "suggest": true },
+        { "key": "REPLY_TO",      "label": "جواباً على وارد رقم",        "type": "Text" },
+        { "key": "NOTES",         "label": "الملاحظات",                 "type": "Memo" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+<UserControl x:Class="DocScanTara.Views.ImportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:DocScanTara.Views">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="استيراد من مجلد أو بارتشن" Style="{StaticResource Title}"/>
+
+        <!-- اختيار المكان -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="البارتشن:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="DrivesBox" Width="110" SelectionChanged="Drives_SelectionChanged" FlowDirection="LeftToRight"/>
+                    <TextBlock Text="المجلد:" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                    <Button DockPanel.Dock="Right" Content="تحميل الملفات" Style="{StaticResource PrimaryButton}" Click="Load_Click"/>
+                    <Button DockPanel.Dock="Right" Content="استعراض..." Click="Browse_Click"/>
+                    <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية"/>
+                    <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"/>
+                </DockPanel>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                           Text="حدد الكتب بالضغط المستمر بالماوس والسحب، أو Ctrl للتحديد المتفرق، أو Shift للتحديد المتتالي، أو Ctrl+A للكل. بعدها أرسلها للصادر أو الوارد."/>
+            </StackPanel>
+        </Border>
+
+        <!-- أزرار الإرسال -->
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}">
+            <DockPanel>
+                <TextBlock x:Name="StatusText" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"/>
+                <CheckBox x:Name="MergeBox" DockPanel.Dock="Left" Content="دمج المحدد بكتاب واحد (صفحات)"/>
+                <CheckBox x:Name="MoveBox" DockPanel.Dock="Left" Content="نقل الملفات (حذف الأصل بعد الإرسال)"/>
+                <WrapPanel x:Name="SendButtons" HorizontalAlignment="Right"/>
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="420"/>
+            </Grid.ColumnDefinitions>
+            <ListBox x:Name="FilesList" Grid.Column="0" SelectionMode="Extended"
+                     ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="FilesList_SelectionChanged" Background="Transparent"/>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+            <v:PageViewer x:Name="Preview" Grid.Column="2"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

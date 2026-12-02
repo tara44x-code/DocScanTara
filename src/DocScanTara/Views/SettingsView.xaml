@@ -1,0 +1,64 @@
+<UserControl x:Class="DocScanTara.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1100" HorizontalAlignment="Left">
+            <TextBlock Text="الإعدادات" Style="{StaticResource Title}"/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="مكان حفظ البيانات" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="هنا تنحفظ قاعدة البيانات والأرشيف والسلال. التغيير يحتاج إعادة تشغيل البرنامج."/>
+                    <DockPanel Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Right" Content="تغيير..." Click="ChangeDataRoot_Click"/>
+                        <Button DockPanel.Dock="Right" Content="فتح" Click="OpenDataRoot_Click"/>
+                        <TextBox x:Name="DataRootBox" IsReadOnly="True" FlowDirection="LeftToRight"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="الخزائن والربط ويه DocuWare" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="لكل خزانة سلة. إذا تختار مجلد سلة DocuWare نفسه (مثل d:\منظومة الارشفة\basket\basket) البرنامج يقرا الكتب اللي بيها ويضيف عليها بنفس النمط، وتقدر تشتغل بالبرنامجين سوية."/>
+                    <ItemsControl x:Name="CabinetsList" Margin="0,8,0,0"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="تعديل الخزائن والحقول (ملف cabinets.json)" Click="EditCabinets_Click"/>
+                        <Button Content="إعادة تحميل الخزائن" Click="ReloadCabinets_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="النسخ الاحتياطي" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="ينسخ قاعدة البيانات وكل ملفات الأرشيف بملف مضغوط واحد. يفضل يكون على قرص ثاني أو فلاشة."/>
+                    <DockPanel Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Right" Content="نسخ احتياطي الآن" Style="{StaticResource PrimaryButton}" Click="Backup_Click"/>
+                        <Button DockPanel.Dock="Right" Content="اختيار المجلد..." Click="ChooseBackup_Click"/>
+                        <TextBox x:Name="BackupBox" IsReadOnly="True" FlowDirection="LeftToRight"/>
+                    </DockPanel>
+                    <TextBlock x:Name="BackupStatus" Margin="0,6,0,0" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="سجل العمليات" FontWeight="Bold" FontSize="15"/>
+                    <DataGrid x:Name="AuditGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="350" Margin="0,6,0,0"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="White">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="الوقت" Binding="{Binding At}"/>
+                            <DataGridTextColumn Header="المستخدم" Binding="{Binding User}"/>
+                            <DataGridTextColumn Header="العملية" Binding="{Binding Action}"/>
+                            <DataGridTextColumn Header="الخزانة" Binding="{Binding Cabinet}"/>
+                            <DataGridTextColumn Header="رقم الأرشفة" Binding="{Binding DocId}"/>
+                            <DataGridTextColumn Header="التفاصيل" Binding="{Binding Details}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

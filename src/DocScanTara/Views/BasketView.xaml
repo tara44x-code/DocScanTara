@@ -1,0 +1,44 @@
+<UserControl x:Class="DocScanTara.Views.BasketView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:DocScanTara.Views">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="السلال — كتب بانتظار الحفظ" Style="{StaticResource Title}"/>
+
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
+            <StackPanel>
+                <WrapPanel>
+                    <TextBlock Text="الخزانة:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CabinetBox" Width="160" SelectionChanged="Cabinet_SelectionChanged"/>
+                    <Button Content="⟳ تحديث" Click="Refresh_Click"/>
+                    <Separator Width="16" Visibility="Hidden"/>
+                    <Button Content="حفظ المحدد كتاب كتاب" Style="{StaticResource PrimaryButton}" Click="StoreSelected_Click"/>
+                    <Button Content="حفظ الكل" Style="{StaticResource PrimaryButton}" Click="StoreAll_Click"/>
+                    <Separator Width="16" Visibility="Hidden"/>
+                    <Button Content="↻ تدوير المحدد" Click="Rotate_Click"/>
+                    <Button Content="دمج المحدد بكتاب واحد" Click="Merge_Click"/>
+                    <Button Content="نقل المحدد لخزانة ثانية" Click="MoveTo_Click"/>
+                    <Button Content="حذف المحدد" Style="{StaticResource DangerButton}" Click="Delete_Click"/>
+                    <Button Content="فتح المجلد" Click="OpenFolder_Click"/>
+                </WrapPanel>
+                <TextBlock x:Name="PathText" Style="{StaticResource Hint}" Margin="0,6,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Bottom" x:Name="StatusText" Margin="8,4" FontWeight="SemiBold"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="420"/>
+            </Grid.ColumnDefinitions>
+            <ListBox x:Name="DocsList" SelectionMode="Extended"
+                     ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="DocsList_SelectionChanged" MouseDoubleClick="DocsList_MouseDoubleClick" Background="Transparent"/>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+            <v:PageViewer x:Name="Preview" Grid.Column="2"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

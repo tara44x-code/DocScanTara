@@ -1,0 +1,308 @@
+using System.Globalization;
+using DocScanTara.Core;
+using Microsoft.Data.Sqlite;
+
+namespace DocScanTara.Archive;
+
+/// <summary>قاعدة بيانات الأرشيف (SQLite): الوثائق، قيم الحقول، وسجل العمليات.</summary>
+public sealed class ArchiveDb
+{
+    readonly string _cs;
+
+    public ArchiveDb(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        _cs = new SqliteConnectionStringBuilder { DataSource = path, Cache = SqliteCacheMode.Shared }.ToString();
+        using var c = Open();
+        Exec(c, """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS documents(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                cabinet TEXT NOT NULL,
+                stored_at TEXT NOT NULL,
+                stored_by TEXT,
+                file_path TEXT NOT NULL DEFAULT '',
+                pages INTEGER NOT NULL DEFAULT 1,
+                deleted INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX IF NOT EXISTS ix_doc_cab ON documents(cabinet, deleted);
+            CREATE TABLE IF NOT EXISTS field_values(
+                doc_id INTEGER NOT NULL,
+                field TEXT NOT NULL,
+                value TEXT NOT NULL DEFAULT '',
+                norm TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY(doc_id, field));
+            CREATE INDEX IF NOT EXISTS ix_fv_field ON field_values(field, norm);
+            CREATE TABLE IF NOT EXISTS audit(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL,
+                user TEXT,
+                action TEXT NOT NULL,
+                cabinet TEXT,
+                doc_id INTEGER,
+                details TEXT);
+            """);
+    }
+
+    SqliteConnection Open()
+    {
+        var c = new SqliteConnection(_cs);
+        c.Open();
+        return c;
+    }
+
+    static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null, params (string, object?)[] ps)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Transaction = tx;
+        foreach (var (n, v) in ps) cmd.Parameters.AddWithValue(n, v ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
+    static string Now() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    // ---------------------------------------------------------------- إدخال وتعديل
+    public long Insert(string cabinet, IDictionary<string, string> fields, int pages)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        long id;
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO documents(cabinet, stored_at, stored_by, pages) VALUES($c,$t,$u,$p); SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("$c", cabinet);
+            cmd.Parameters.AddWithValue("$t", Now());
+            cmd.Parameters.AddWithValue("$u", Environment.UserName);
+            cmd.Parameters.AddWithValue("$p", pages);
+            id = (long)cmd.ExecuteScalar()!;
+        }
+        WriteFields(c, tx, id, fields);
+        tx.Commit();
+        return id;
+    }
+
+    public void SetFilePath(long id, string filePath)
+    {
+        using var c = Open();
+        Exec(c, "UPDATE documents SET file_path=$f WHERE id=$id", null, ("$f", filePath), ("$id", id));
+    }
+
+    public void UpdateFields(long id, IDictionary<string, string> fields)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        WriteFields(c, tx, id, fields);
+        tx.Commit();
+    }
+
+    static void WriteFields(SqliteConnection c, SqliteTransaction tx, long id, IDictionary<string, string> fields)
+    {
+        foreach (var (k, v) in fields)
+            Exec(c, "INSERT OR REPLACE INTO field_values(doc_id, field, value, norm) VALUES($d,$f,$v,$n)", tx,
+                ("$d", id), ("$f", k), ("$v", v ?? ""), ("$n", ArabicText.Normalize(v)));
+    }
+
+    public void MarkDeleted(long id)
+    {
+        using var c = Open();
+        Exec(c, "UPDATE documents SET deleted=1 WHERE id=$id", null, ("$id", id));
+    }
+
+    public void HardDelete(long id)
+    {
+        using var c = Open();
+        Exec(c, "DELETE FROM field_values WHERE doc_id=$id; DELETE FROM documents WHERE id=$id;", null, ("$id", id));
+    }
+
+    public void Audit(string action, string? cabinet, long? docId, string? details)
+    {
+        using var c = Open();
+        Exec(c, "INSERT INTO audit(at,user,action,cabinet,doc_id,details) VALUES($a,$u,$x,$c,$d,$t)", null,
+            ("$a", Now()), ("$u", Environment.UserName), ("$x", action), ("$c", cabinet), ("$d", docId), ("$t", details));
+    }
+
+    // ---------------------------------------------------------------- استعلامات
+    /// <summary>يرجع رقم وثيقة موجودة بنفس قيم الحقول المحددة (فحص التكرار)، أو null.</summary>
+    public long? FindDuplicate(string cabinet, IDictionary<string, string> keyFields, long? excludeId = null)
+    {
+        var keys = keyFields.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToList();
+        if (keys.Count == 0) return null;
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        var sql = "SELECT d.id FROM documents d WHERE d.cabinet=$c AND d.deleted=0";
+        cmd.Parameters.AddWithValue("$c", cabinet);
+        for (int i = 0; i < keys.Count; i++)
+        {
+            sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$k{i} AND f.norm=$v{i})";
+            cmd.Parameters.AddWithValue($"$k{i}", keys[i].Key);
+            cmd.Parameters.AddWithValue($"$v{i}", ArabicText.Normalize(keys[i].Value));
+        }
+        if (excludeId.HasValue)
+        {
+            sql += " AND d.id<>$x";
+            cmd.Parameters.AddWithValue("$x", excludeId.Value);
+        }
+        cmd.CommandText = sql + " LIMIT 1";
+        var r = cmd.ExecuteScalar();
+        return r == null ? null : (long)r;
+    }
+
+    /// <summary>القيم السابقة للحقل، الأكثر استخداماً أولاً (لقوائم الاقتراحات).</summary>
+    public List<string> Suggestions(string cabinet, string field, int limit = 500)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT f.value FROM field_values f JOIN documents d ON d.id=f.doc_id
+            WHERE d.cabinet=$c AND d.deleted=0 AND f.field=$f AND f.value<>''
+            GROUP BY f.value ORDER BY COUNT(*) DESC, MAX(d.id) DESC LIMIT $l
+            """;
+        cmd.Parameters.AddWithValue("$c", cabinet);
+        cmd.Parameters.AddWithValue("$f", field);
+        cmd.Parameters.AddWithValue("$l", limit);
+        var list = new List<string>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    /// <summary>أكبر قيمة رقمية مخزونة في الحقل (للترقيم التلقائي).</summary>
+    public long MaxNumber(string cabinet, string field)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT MAX(CAST(f.norm AS INTEGER)) FROM field_values f JOIN documents d ON d.id=f.doc_id
+            WHERE d.cabinet=$c AND d.deleted=0 AND f.field=$f AND f.norm<>'' AND f.norm NOT GLOB '*[^0-9]*'
+            """;
+        cmd.Parameters.AddWithValue("$c", cabinet);
+        cmd.Parameters.AddWithValue("$f", field);
+        var r = cmd.ExecuteScalar();
+        return r is long l ? l : 0;
+    }
+
+    public sealed class SearchQuery
+    {
+        public string Cabinet { get; set; } = "";
+        public Dictionary<string, string> Contains { get; } = new();
+        public string? FreeText { get; set; }
+        public string? DateField { get; set; }
+        public DateTime? From { get; set; }
+        public DateTime? To { get; set; }
+        public int Limit { get; set; } = 3000;
+    }
+
+    public List<ArchivedDocument> Search(SearchQuery q)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        var sql = "SELECT d.id, d.cabinet, d.stored_at, d.stored_by, d.file_path, d.pages FROM documents d WHERE d.cabinet=$c AND d.deleted=0";
+        cmd.Parameters.AddWithValue("$c", q.Cabinet);
+        int i = 0;
+        foreach (var (k, v) in q.Contains.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)))
+        {
+            sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$k{i} AND f.norm LIKE $v{i})";
+            cmd.Parameters.AddWithValue($"$k{i}", k);
+            cmd.Parameters.AddWithValue($"$v{i}", "%" + ArabicText.Normalize(v) + "%");
+            i++;
+        }
+        if (!string.IsNullOrWhiteSpace(q.FreeText))
+        {
+            // كل كلمة لازم تكون موجودة بأي حقل
+            foreach (var word in ArabicText.Normalize(q.FreeText).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.norm LIKE $w{i})";
+                cmd.Parameters.AddWithValue($"$w{i}", "%" + word + "%");
+                i++;
+            }
+        }
+        if (q.DateField != null && (q.From.HasValue || q.To.HasValue))
+        {
+            sql += " AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$df";
+            cmd.Parameters.AddWithValue("$df", q.DateField);
+            if (q.From.HasValue) { sql += " AND f.value>=$from"; cmd.Parameters.AddWithValue("$from", ArabicText.ToStorageDate(q.From.Value)); }
+            if (q.To.HasValue) { sql += " AND f.value<=$to"; cmd.Parameters.AddWithValue("$to", ArabicText.ToStorageDate(q.To.Value)); }
+            sql += ")";
+        }
+        cmd.CommandText = sql + " ORDER BY d.id DESC LIMIT $lim";
+        cmd.Parameters.AddWithValue("$lim", q.Limit);
+
+        var docs = new List<ArchivedDocument>();
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) docs.Add(ReadDoc(r));
+        LoadFields(c, docs);
+        return docs;
+    }
+
+    public ArchivedDocument? Get(long id)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id, cabinet, stored_at, stored_by, file_path, pages FROM documents WHERE id=$id";
+        cmd.Parameters.AddWithValue("$id", id);
+        ArchivedDocument? doc = null;
+        using (var r = cmd.ExecuteReader())
+            if (r.Read()) doc = ReadDoc(r);
+        if (doc != null) LoadFields(c, new() { doc });
+        return doc;
+    }
+
+    static ArchivedDocument ReadDoc(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0),
+        CabinetId = r.GetString(1),
+        StoredAt = DateTime.ParseExact(r.GetString(2), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+        StoredBy = r.IsDBNull(3) ? "" : r.GetString(3),
+        FilePath = r.GetString(4),
+        Pages = r.GetInt32(5),
+    };
+
+    static void LoadFields(SqliteConnection c, List<ArchivedDocument> docs)
+    {
+        if (docs.Count == 0) return;
+        var map = docs.ToDictionary(d => d.Id);
+        foreach (var chunk in docs.Select(d => d.Id).Chunk(500))
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = $"SELECT doc_id, field, value FROM field_values WHERE doc_id IN ({string.Join(",", chunk)})";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) map[r.GetInt64(0)].Fields[r.GetString(1)] = r.GetString(2);
+        }
+    }
+
+    public (int Total, int Today) Counts(string cabinet)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*), SUM(CASE WHEN substr(stored_at,1,10)=$d THEN 1 ELSE 0 END) FROM documents WHERE cabinet=$c AND deleted=0";
+        cmd.Parameters.AddWithValue("$c", cabinet);
+        cmd.Parameters.AddWithValue("$d", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        using var r = cmd.ExecuteReader();
+        r.Read();
+        return (r.GetInt32(0), r.IsDBNull(1) ? 0 : r.GetInt32(1));
+    }
+
+    public List<(string At, string User, string Action, string Cabinet, long? DocId, string Details)> RecentAudit(int limit = 200)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT at,user,action,cabinet,doc_id,details FROM audit ORDER BY id DESC LIMIT $l";
+        cmd.Parameters.AddWithValue("$l", limit);
+        var list = new List<(string, string, string, string, long?, string)>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            list.Add((r.GetString(0), r.IsDBNull(1) ? "" : r.GetString(1), r.GetString(2),
+                r.IsDBNull(3) ? "" : r.GetString(3), r.IsDBNull(4) ? null : r.GetInt64(4), r.IsDBNull(5) ? "" : r.GetString(5)));
+        return list;
+    }
+
+    /// <summary>نسخة متطابقة من قاعدة البيانات (آمنة أثناء العمل).</summary>
+    public void BackupTo(string destFile)
+    {
+        using var src = Open();
+        using var dst = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = destFile, Pooling = false }.ToString());
+        dst.Open();
+        src.BackupDatabase(dst);
+    }
+}

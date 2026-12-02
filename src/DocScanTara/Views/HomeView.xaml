@@ -1,0 +1,96 @@
+<UserControl x:Class="DocScanTara.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!-- بطاقة إجراء سريع -->
+        <Style x:Key="ActionTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="270"/>
+            <Setter Property="Padding" Value="18,16"/>
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <DockPanel Margin="6,2,6,14">
+                <TextBlock x:Name="DateText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom"/>
+                <StackPanel>
+                    <TextBlock x:Name="GreetingText" FontSize="24" FontWeight="SemiBold"/>
+                    <TextBlock Text="نظرة سريعة على الأرشيف" Foreground="{StaticResource Muted}"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- الإحصائيات -->
+            <WrapPanel x:Name="CardsPanel"/>
+
+            <TextBlock Text="إجراءات سريعة" Style="{StaticResource Section}" Margin="8,22,6,6"/>
+            <WrapPanel>
+                <Button Style="{StaticResource ActionTile}" Click="Import_Click">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="استيراد من مجلد" FontWeight="SemiBold" FontSize="15"/>
+                            <TextBlock Text="حدد الكتب بالماوس وأرسلها للصادر أو الوارد" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button Style="{StaticResource ActionTile}" Click="Scan_Click">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource SuccessSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE749;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Success}" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="مسح ضوئي" FontWeight="SemiBold" FontSize="15"/>
+                            <TextBlock Text="كتاب مفرد أو رزمة، وجه أو وجهين" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button Style="{StaticResource ActionTile}" Click="Basket_Click">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource WarningSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Warning}" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="الكتب بانتظار الحفظ" FontWeight="SemiBold" FontSize="15"/>
+                            <TextBlock Text="أكمل فهرسة الكتب اللي بالسلال" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+                <Button Style="{StaticResource ActionTile}" Click="Search_Click">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="#F1ECFE" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" Foreground="#7C3AED" HorizontalAlignment="Center"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="البحث في الأرشيف" FontWeight="SemiBold" FontSize="15"/>
+                            <TextBlock Text="بأي حقل أو بكلمة من الموضوع" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+            </WrapPanel>
+
+            <TextBlock Text="آخر العمليات" Style="{StaticResource Section}" Margin="8,22,6,6"/>
+            <Border Style="{StaticResource Card}" Padding="6">
+                <ItemsControl x:Name="RecentList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="10,9" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding At}" Foreground="{StaticResource Muted}" FontSize="12" FlowDirection="LeftToRight"/>
+                                    <Border DockPanel.Dock="Left" Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,2" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding Action}" Foreground="{StaticResource Primary}" FontSize="12" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <TextBlock x:Name="EmptyRecent" Text="لا توجد عمليات بعد. ابدأ باستيراد أو مسح أول كتاب." Style="{StaticResource Hint}" Margin="12,0"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

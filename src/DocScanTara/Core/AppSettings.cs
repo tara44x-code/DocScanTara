@@ -1,0 +1,91 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Unicode;
+
+namespace DocScanTara.Core;
+
+/// <summary>إعدادات البرنامج العامة. تُحفظ في %AppData%\DocScanTara\settings.json</summary>
+public sealed class AppSettings
+{
+    public string DataRoot { get; set; } = DefaultDataRoot();
+    public bool KeepEntries { get; set; }
+    public bool DeleteFromBasket { get; set; } = true;
+    public bool IncrementAutomatically { get; set; }
+    public bool MoveImportedFiles { get; set; }
+    public string LastImportFolder { get; set; } = "";
+    public string BackupFolder { get; set; } = "";
+    public int LastProfileIndex { get; set; }
+    public List<ScanProfile> Profiles { get; set; } = new()
+    {
+        new ScanProfile(),
+        new ScanProfile { Name = "وثيقة ملونة", Color = ColorMode.Color, Dpi = 200, Source = ScanSource.Flatbed },
+        new ScanProfile { Name = "رزمة وجهين - رمادي", Color = ColorMode.Grayscale, Source = ScanSource.Duplex },
+    };
+
+    // ---------------------------------------------------------------
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        Converters = { new JsonStringEnumConverter() },
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    public static string SettingsDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DocScanTara");
+    static string SettingsPath => Path.Combine(SettingsDir, "settings.json");
+
+    [JsonIgnore] public string CabinetsPath => Path.Combine(DataRoot, "cabinets.json");
+    [JsonIgnore] public string DatabasePath => Path.Combine(DataRoot, "archive.db");
+    [JsonIgnore] public string ArchiveRoot => Path.Combine(DataRoot, "Archive");
+    [JsonIgnore] public string DefaultBasketRoot => Path.Combine(DataRoot, "Baskets");
+
+    static string DefaultDataRoot()
+    {
+        // نفضل بارتشن D إذا موجود، مثل ما تشتغل منظومة الأرشفة الحالية
+        if (Directory.Exists(@"D:\")) return @"D:\DocScanTara";
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DocScanTara");
+    }
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings();
+        }
+        catch { /* ملف تالف: نرجع للافتراضي */ }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(SettingsDir);
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, Json));
+    }
+
+    // ---------------------------------------------------------------
+    public List<CabinetDefinition> LoadCabinets()
+    {
+        Directory.CreateDirectory(DataRoot);
+        if (!File.Exists(CabinetsPath))
+        {
+            var src = Path.Combine(AppContext.BaseDirectory, "cabinets.default.json");
+            File.Copy(src, CabinetsPath);
+        }
+        var file = JsonSerializer.Deserialize<CabinetsFile>(File.ReadAllText(CabinetsPath), Json) ?? new CabinetsFile();
+        return file.Cabinets;
+    }
+
+    public void SaveCabinets(List<CabinetDefinition> cabinets)
+    {
+        File.WriteAllText(CabinetsPath, JsonSerializer.Serialize(new CabinetsFile { Cabinets = cabinets }, Json));
+    }
+
+    public string BasketPathFor(CabinetDefinition c) =>
+        string.IsNullOrWhiteSpace(c.BasketPath) ? Path.Combine(DefaultBasketRoot, c.Id) : c.BasketPath;
+}
