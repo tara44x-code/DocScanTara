@@ -21,6 +21,7 @@ public sealed class SearchRow
 
 public partial class SearchView : UserControl, IPage
 {
+    const string AllId = "*", CabKey = "__CAB";
     readonly Dictionary<string, TextBox> _filters = new();
     List<SearchRow> _rows = new();
     bool _ready;
@@ -41,11 +42,25 @@ public partial class SearchView : UserControl, IPage
     {
         if (_ready || AppServices.Settings == null) return;
         _ready = true;
-        CabinetBox.ItemsSource = AppServices.Cabinets;
+        var items = new List<CabinetDefinition>();
+        if (AppServices.Cabinets.Count > 1)
+        {
+            // "الكل": حقول كل الخزائن (الحقل المشترك مثل رقم الكتاب ينبحث بيه بالصادر والوارد سوية)
+            items.Add(new CabinetDefinition
+            {
+                Id = AllId,
+                Name = "الكل (" + string.Join(" و", AppServices.Cabinets.Select(c => c.Name)) + ")",
+                Fields = AppServices.Cabinets.SelectMany(c => c.Fields).GroupBy(f => f.Key).Select(g => g.First()).ToList(),
+            });
+        }
+        items.AddRange(AppServices.Cabinets);
+        CabinetBox.ItemsSource = items;
         CabinetBox.SelectedIndex = 0;
     }
 
     CabinetDefinition? Cab => CabinetBox.SelectedItem as CabinetDefinition;
+    bool IsAll => Cab?.Id == AllId;
+    static string CabName(string id) => AppServices.Cabinets.FirstOrDefault(c => c.Id == id)?.Name ?? id;
     FieldDefinition? DateField => Cab?.Fields.FirstOrDefault(f => f.Type == FieldType.Date);
 
     void Cabinet_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -70,6 +85,8 @@ public partial class SearchView : UserControl, IPage
         // أعمدة النتائج
         ResultsGrid.Columns.Clear();
         ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "رقم الأرشفة", Binding = new Binding(nameof(SearchRow.Id)) });
+        if (IsAll)
+            ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "الخزانة", Binding = new Binding($"Display[{CabKey}]"), FontWeight = FontWeights.SemiBold });
         foreach (var f in cab.Fields)
             ResultsGrid.Columns.Add(new DataGridTextColumn
             {
@@ -102,35 +119,59 @@ public partial class SearchView : UserControl, IPage
     void RunSearch()
     {
         if (Cab is not { } cab) return;
-        var q = new ArchiveDb.SearchQuery { Cabinet = cab.Id, FreeText = FreeTextBox.Text };
+
+        var filters = new Dictionary<string, string>();
         foreach (var (k, tb) in _filters)
         {
             var v = tb.Text.Trim();
+            if (v.Length == 0) continue;
             var f = cab.Fields.First(x => x.Key == k);
             // التاريخ: نحول dd/MM/yyyy إلى صيغة التخزين حتى يطابق
             if (f.Type == FieldType.Date && ArabicText.TryParseDate(v, out var d)) v = ArabicText.ToStorageDate(d);
-            q.Contains[k] = v;
+            filters[k] = v;
         }
-        q.DateField = DateField?.Key;
-        q.From = FromDate.SelectedDate;
-        q.To = ToDate.SelectedDate;
 
-        var docs = AppServices.Store.Db.Search(q);
-        _rows = docs.Select(d => new SearchRow
+        // الكل = نبحث بكل خزانة ونجمع النتائج
+        var targets = IsAll ? AppServices.Cabinets : new List<CabinetDefinition> { cab };
+        var docs = new List<ArchivedDocument>();
+        bool truncated = false;
+        foreach (var t in targets)
         {
-            Doc = d,
-            Display = cab.Fields.ToDictionary(f => f.Key,
-                f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(d[f.Key]) : d[f.Key]),
+            // إذا مليت حقل ما موجود بهاي الخزانة (مثل "الجهة الوارد منها" بالصادر) نتخطاها
+            if (filters.Keys.Any(k => t.Fields.All(f => f.Key != k))) continue;
+            var q = new ArchiveDb.SearchQuery { Cabinet = t.Id, FreeText = FreeTextBox.Text };
+            foreach (var kv in filters) q.Contains[kv.Key] = kv.Value;
+            q.DateField = t.Fields.FirstOrDefault(f => f.Type == FieldType.Date)?.Key;
+            q.From = FromDate.SelectedDate;
+            q.To = ToDate.SelectedDate;
+            var found = AppServices.Store.Db.Search(q);
+            truncated |= found.Count >= q.Limit;
+            docs.AddRange(found);
+        }
+        docs = docs.OrderByDescending(d => d.StoredAt).ToList();
+
+        _rows = docs.Select(d =>
+        {
+            var display = cab.Fields.ToDictionary(f => f.Key,
+                f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(d[f.Key]) : d[f.Key]);
+            display[CabKey] = CabName(d.CabinetId);
+            return new SearchRow { Doc = d, Display = display };
         }).ToList();
         ResultsGrid.ItemsSource = _rows;
-        StatusText.Text = docs.Count >= q.Limit
-            ? $"النتائج: أول {docs.Count} (ضيّق البحث لنتائج أدق)"
-            : $"النتائج: {docs.Count}";
+
+        var summary = IsAll
+            ? "  (" + string.Join("، ", AppServices.Cabinets.Select(c => $"{c.Name}: {docs.Count(d => d.CabinetId == c.Id)}")) + ")"
+            : "";
+        StatusText.Text = truncated
+            ? $"النتائج: أول {docs.Count}{summary} — ضيّق البحث لنتائج أدق"
+            : $"النتائج: {docs.Count}{summary}";
     }
 
     void Results_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ResultsGrid.SelectedItem is not SearchRow row || Cab is not { } cab) return;
+        if (ResultsGrid.SelectedItem is not SearchRow row) return;
+        var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == row.Doc.CabinetId);
+        if (cab == null) return;
         var w = new DocumentWindow(cab, row.Doc.Id) { Owner = Window.GetWindow(this) };
         w.ShowDialog();
         RunSearch();
@@ -197,11 +238,21 @@ public partial class SearchView : UserControl, IPage
         };
         if (dlg.ShowDialog() != true) return;
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", new[] { "رقم الأرشفة" }.Concat(cab.Fields.Select(f => f.Label)).Append("تاريخ الأرشفة").Select(Csv)));
+        var cols = ExportFields(cab, int.MaxValue);
+        sb.AppendLine(string.Join(",", new[] { "رقم الأرشفة" }.Concat(cols.Select(f => f.Label)).Append("تاريخ الأرشفة").Select(Csv)));
         foreach (var r in _rows)
-            sb.AppendLine(string.Join(",", new[] { r.Id.ToString() }.Concat(cab.Fields.Select(f => r.Display[f.Key])).Append(r.StoredAt).Select(Csv)));
+            sb.AppendLine(string.Join(",", new[] { r.Id.ToString() }.Concat(cols.Select(f => r.Display[f.Key])).Append(r.StoredAt).Select(Csv)));
         File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true)); // BOM حتى Excel يقرا العربي
         StatusText.Text = "تم التصدير: " + dlg.FileName;
+    }
+
+    /// <summary>أعمدة التصدير والطباعة (مع عمود الخزانة بوضع "الكل").</summary>
+    List<FieldDefinition> ExportFields(CabinetDefinition cab, int max)
+    {
+        var list = new List<FieldDefinition>();
+        if (IsAll) list.Add(new FieldDefinition { Key = CabKey, Label = "الخزانة" });
+        list.AddRange(cab.Fields.Where(f => f.Type != FieldType.Memo || max == int.MaxValue));
+        return list.Take(max).ToList();
     }
 
     static string Csv(string s) => "\"" + (s ?? "").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
@@ -213,7 +264,7 @@ public partial class SearchView : UserControl, IPage
         var dlg = new PrintDialog();
         if (dlg.ShowDialog() != true) return;
 
-        var fields = cab.Fields.Where(f => f.Type != FieldType.Memo).Take(7).ToList();
+        var fields = ExportFields(cab, 7).Where(f => f.Type != FieldType.Memo).ToList();
         var doc = new FlowDocument
         {
             FlowDirection = FlowDirection.RightToLeft,
