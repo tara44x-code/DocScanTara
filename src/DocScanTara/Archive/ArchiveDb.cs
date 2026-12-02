@@ -32,6 +32,15 @@ public sealed class ArchiveDb
                 norm TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY(doc_id, field));
             CREATE INDEX IF NOT EXISTS ix_fv_field ON field_values(field, norm);
+            CREATE TABLE IF NOT EXISTS file_hashes(
+                hash TEXT NOT NULL,
+                cabinet TEXT,
+                status TEXT NOT NULL,
+                doc_id INTEGER,
+                ref TEXT,
+                at TEXT);
+            CREATE INDEX IF NOT EXISTS ix_fh_hash ON file_hashes(hash);
+            CREATE INDEX IF NOT EXISTS ix_fh_ref ON file_hashes(ref);
             CREATE TABLE IF NOT EXISTS audit(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 at TEXT NOT NULL,
@@ -294,6 +303,80 @@ public sealed class ArchiveDb
         while (r.Read())
             list.Add((r.GetString(0), r.IsDBNull(1) ? "" : r.GetString(1), r.GetString(2),
                 r.IsDBNull(3) ? "" : r.GetString(3), r.IsDBNull(4) ? null : r.GetInt64(4), r.IsDBNull(5) ? "" : r.GetString(5)));
+        return list;
+    }
+
+    // ---------------------------------------------------------------- بصمات الملفات (هل الملف مؤرشف؟)
+    public const string StBasket = "basket", StArchived = "archived";
+
+    public void AddHash(string hash, string cabinet, string status, long? docId, string? refPath)
+    {
+        using var c = Open();
+        Exec(c, "INSERT INTO file_hashes(hash,cabinet,status,doc_id,ref,at) VALUES($h,$c,$s,$d,$r,$a)", null,
+            ("$h", hash), ("$c", cabinet), ("$s", status), ("$d", docId), ("$r", refPath), ("$a", Now()));
+    }
+
+    /// <summary>بعد الحفظ: كل بصمات وثيقة السلة تصير "مؤرشفة".</summary>
+    public void MarkBasketArchived(string refPath, long docId, string cabinet)
+    {
+        using var c = Open();
+        Exec(c, "UPDATE file_hashes SET status=$s, doc_id=$d, cabinet=$c WHERE ref=$r AND status=$b", null,
+            ("$s", StArchived), ("$d", docId), ("$c", cabinet), ("$r", refPath), ("$b", StBasket));
+    }
+
+    public void RemoveBasketRef(string refPath)
+    {
+        using var c = Open();
+        Exec(c, "DELETE FROM file_hashes WHERE ref=$r AND status=$b", null, ("$r", refPath), ("$b", StBasket));
+    }
+
+    public void RetargetBasketRef(string oldRef, string newRef)
+    {
+        using var c = Open();
+        Exec(c, "UPDATE file_hashes SET ref=$n WHERE ref=$o AND status=$b", null, ("$n", newRef), ("$o", oldRef), ("$b", StBasket));
+    }
+
+    /// <summary>حالة مجموعة بصمات. المؤرشف (غير المحذوف) يغلب على "بالسلة".</summary>
+    public Dictionary<string, FileStatus> Lookup(IEnumerable<string> hashes)
+    {
+        var result = new Dictionary<string, FileStatus>();
+        using var c = Open();
+        foreach (var chunk in hashes.Distinct().Chunk(400))
+        {
+            using var cmd = c.CreateCommand();
+            var names = chunk.Select((h, i) => { cmd.Parameters.AddWithValue($"$h{i}", h); return $"$h{i}"; });
+            cmd.CommandText = $"""
+                SELECT f.hash, f.status, f.cabinet, f.doc_id FROM file_hashes f
+                LEFT JOIN documents d ON d.id=f.doc_id
+                WHERE f.hash IN ({string.Join(",", names)})
+                  AND (f.status=$b OR (d.id IS NOT NULL AND d.deleted=0))
+                """;
+            cmd.Parameters.AddWithValue("$b", StBasket);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var hash = r.GetString(0);
+                var st = r.GetString(1) == StArchived ? FileState.Archived : FileState.InBasket;
+                var fs = new FileStatus(st, r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetInt64(3));
+                if (!result.TryGetValue(hash, out var old) || (old.State == FileState.InBasket && st == FileState.Archived))
+                    result[hash] = fs;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>وثائق مؤرشفة قبل ميزة البصمات (حتى نحسب بصماتها مرة وحدة).</summary>
+    public List<(long Id, string Cabinet, string FilePath)> DocsWithoutHashes()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, cabinet, file_path FROM documents
+            WHERE deleted=0 AND file_path<>'' AND id NOT IN (SELECT doc_id FROM file_hashes WHERE doc_id IS NOT NULL)
+            """;
+        var list = new List<(long, string, string)>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add((r.GetInt64(0), r.GetString(1), r.GetString(2)));
         return list;
     }
 

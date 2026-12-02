@@ -10,7 +10,7 @@
     <RootNamespace>DocScanTara</RootNamespace>
     <AssemblyName>DocScanTara</AssemblyName>
     <Product>Doc Scan Tara</Product>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

@@ -15,6 +15,13 @@
                     <Button DockPanel.Dock="Right" Content="تحميل الملفات" Style="{StaticResource PrimaryButton}" Click="Load_Click"/>
                     <Button DockPanel.Dock="Right" Content="استعراض..." Click="Browse_Click"/>
                     <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية"/>
+                    <ComboBox DockPanel.Dock="Right" x:Name="FilterBox" Width="170" SelectionChanged="Filter_SelectionChanged"
+                              ToolTip="البرنامج يتعرف على الملفات المؤرشفة سابقاً حتى لو تغير اسمها">
+                        <ComboBoxItem Content="كل الملفات" IsSelected="True"/>
+                        <ComboBoxItem Content="غير المؤرشفة فقط"/>
+                        <ComboBoxItem Content="المؤرشفة"/>
+                        <ComboBoxItem Content="اللي بالسلة"/>
+                    </ComboBox>
                     <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"

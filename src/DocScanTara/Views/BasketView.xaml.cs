@@ -122,8 +122,12 @@ public partial class BasketView : UserControl, IPage
                 File.Copy(f, c);
                 return c;
             }).ToList();
-            await Task.Run(() => basket.Add(copies, moveSource: true));
-            foreach (var d in docs) basket.Remove(d);
+            var merged = await Task.Run(() => basket.Add(copies, moveSource: true));
+            foreach (var d in docs)
+            {
+                AppServices.Store.Db.RetargetBasketRef(d.DescriptorPath, merged.DescriptorPath);
+                basket.Remove(d);
+            }
             try { Directory.Delete(temp, true); } catch { }
         }
         catch (Exception ex)
@@ -150,7 +154,12 @@ public partial class BasketView : UserControl, IPage
         var from = AppServices.BasketFor(cab);
         var groups = docs.Select(d => d.ImageFiles.ToList()).ToList();
         var (_, errors) = await Workflow.SendToBasketAsync(target, groups, moveSource: false);
-        if (errors.Count == 0) foreach (var d in docs) from.Remove(d);
+        if (errors.Count == 0)
+            foreach (var d in docs)
+            {
+                from.Remove(d);
+                AppServices.Store.Db.RemoveBasketRef(d.DescriptorPath);
+            }
         AppServices.NotifyBasketsChanged();
         Reload();
     }
@@ -163,7 +172,11 @@ public partial class BasketView : UserControl, IPage
         if (MessageBox.Show($"حذف {docs.Count} كتاب من السلة نهائياً؟", "حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
         var basket = AppServices.BasketFor(cab);
-        foreach (var d in docs) basket.Remove(d);
+        foreach (var d in docs)
+        {
+            basket.Remove(d);
+            AppServices.Store.Db.RemoveBasketRef(d.DescriptorPath);
+        }
         AppServices.Store.Db.Audit("حذف من السلة", cab.Id, null, string.Join(", ", docs.Select(d => d.DescriptorName)));
         AppServices.NotifyBasketsChanged();
         Reload();

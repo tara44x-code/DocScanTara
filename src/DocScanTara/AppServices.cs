@@ -22,6 +22,11 @@ public static class AppServices
         Cabinets = Settings.LoadCabinets();
         Store = new ArchiveStore(Settings);
         Settings.Save();
+        var store = Store;
+        Task.Run(() =>
+        {
+            try { store.BackfillHashes(); } catch (Exception ex) { Log(ex); }
+        });
     }
 
     public static void ReloadCabinets() => Cabinets = Settings.LoadCabinets();

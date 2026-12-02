@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using DocScanTara.Archive;
 using DocScanTara.Core;
 using DocScanTara.Imaging;
 
@@ -21,6 +23,39 @@ public sealed class ThumbItem : INotifyPropertyChanged
         get => _thumb;
         set { _thumb = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumb))); }
     }
+
+    // ---------------------------------------------------- حالة الملف (جديد / بالسلة / مؤرشف)
+    public string? Hash { get; set; }
+    FileStatus _status = new(FileState.Unknown, null, null);
+    public FileStatus Status
+    {
+        get => _status;
+        set
+        {
+            _status = value;
+            foreach (var n in new[] { nameof(Status), nameof(StatusText), nameof(StatusBrush), nameof(StatusVisibility) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+        }
+    }
+
+    public string StatusText => Status.State switch
+    {
+        FileState.Archived => $"مؤرشف ✓ {CabName(Status.CabinetId)} #{Status.DocId}",
+        FileState.InBasket => $"بالسلة: {CabName(Status.CabinetId)}",
+        FileState.New => "غير مؤرشف",
+        _ => "",
+    };
+
+    public Brush StatusBrush => Status.State switch
+    {
+        FileState.Archived => (Brush)Application.Current.FindResource("Success"),
+        FileState.InBasket => (Brush)Application.Current.FindResource("Warning"),
+        _ => (Brush)Application.Current.FindResource("Muted"),
+    };
+
+    public Visibility StatusVisibility => Status.State == FileState.Unknown ? Visibility.Collapsed : Visibility.Visible;
+
+    static string CabName(string? id) => AppServices.Cabinets.FirstOrDefault(c => c.Id == id)?.Name ?? id ?? "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

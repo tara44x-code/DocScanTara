@@ -1,4 +1,5 @@
 using System.Windows;
+using DocScanTara.Archive;
 using DocScanTara.Core;
 
 namespace DocScanTara.Views;
@@ -17,7 +18,15 @@ public static class Workflow
         {
             try
             {
-                docs.Add(await Task.Run(() => basket.Add(g, moveSource)));
+                var doc = await Task.Run(() =>
+                {
+                    // البصمة قبل الإضافة (لأن النقل يحذف الأصل)
+                    var hashes = g.Select(FileHash.TryCompute).OfType<string>().ToList();
+                    var d = basket.Add(g, moveSource);
+                    foreach (var h in hashes) AppServices.Store.Db.AddHash(h, cab.Id, ArchiveDb.StBasket, null, d.DescriptorPath);
+                    return d;
+                });
+                docs.Add(doc);
             }
             catch (Exception ex)
             {

@@ -34,6 +34,7 @@ public partial class DocumentWindow : Window
             var value = _doc[f.Key];
             if (f.Type == FieldType.Date) value = ArabicText.DisplayFromStorage(value);
             var tb = new TextBox { Text = value, Margin = new Thickness(0, 6, 0, 0), MinHeight = 32 };
+            if (f.Type == FieldType.Date) DateBoxes.AutoFormat(tb);
             if (f.Type == FieldType.Memo)
             {
                 tb.AcceptsReturn = true;

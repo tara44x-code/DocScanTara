@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Data;
+using DocScanTara.Archive;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,13 +17,16 @@ namespace DocScanTara.Views;
 public partial class ImportView : UserControl, IPage
 {
     readonly ObservableCollection<ThumbItem> _items = new();
+    ICollectionView _view = null!;
     CancellationTokenSource? _thumbCts;
     bool _ready;
 
     public ImportView()
     {
         InitializeComponent();
-        FilesList.ItemsSource = _items;
+        _view = CollectionViewSource.GetDefaultView(_items);
+        _view.Filter = o => o is ThumbItem t && PassesFilter(t);
+        FilesList.ItemsSource = _view;
         Loaded += (_, _) => Init();
     }
 
@@ -107,7 +113,43 @@ public partial class ImportView : UserControl, IPage
         }
         UpdateStatus();
         _thumbCts = new CancellationTokenSource();
-        await ThumbItem.LoadThumbsAsync(_items, _thumbCts.Token);
+        var ct = _thumbCts.Token;
+        _ = CheckStatusesAsync(_items.ToList(), ct);
+        await ThumbItem.LoadThumbsAsync(_items, ct);
+    }
+
+    // ------------------------------------------------------------------ هل الملف مؤرشف؟
+    /// <summary>يحسب بصمة كل ملف ويقارنها بالأرشيف والسلال.</summary>
+    async Task CheckStatusesAsync(List<ThumbItem> items, CancellationToken ct)
+    {
+        foreach (var batch in items.Chunk(40))
+        {
+            if (ct.IsCancellationRequested) return;
+            var results = await Task.Run(() =>
+            {
+                foreach (var it in batch) it.Hash ??= FileHash.TryCompute(it.FilePath);
+                return AppServices.Store.StatusOf(batch.Where(b => b.Hash != null).Select(b => b.Hash!));
+            });
+            if (ct.IsCancellationRequested) return;
+            foreach (var it in batch)
+                it.Status = it.Hash != null && results.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
+            if (FilterBox.SelectedIndex > 0) _view.Refresh();
+            UpdateStatus();
+        }
+    }
+
+    bool PassesFilter(ThumbItem t) => FilterBox.SelectedIndex switch
+    {
+        1 => t.Status.State == FileState.New,
+        2 => t.Status.State == FileState.Archived,
+        3 => t.Status.State == FileState.InBasket,
+        _ => true,
+    };
+
+    void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _view?.Refresh();
+        UpdateStatus();
     }
 
     static List<string> EnumerateFiles(string folder, bool recursive, List<string> exclude)
@@ -135,8 +177,13 @@ public partial class ImportView : UserControl, IPage
             await Preview.LoadAsync(new[] { it.FilePath });
     }
 
-    void UpdateStatus() =>
-        StatusText.Text = $"الملفات: {_items.Count}   •   المحدد: {FilesList.SelectedItems.Count}";
+    void UpdateStatus()
+    {
+        if (StatusText == null || FilesList == null) return;
+        int archived = _items.Count(i => i.Status.State == FileState.Archived);
+        int fresh = _items.Count(i => i.Status.State == FileState.New);
+        StatusText.Text = $"الملفات: {_items.Count}   •   غير مؤرشفة: {fresh}   •   مؤرشفة: {archived}   •   المحدد: {FilesList.SelectedItems.Count}";
+    }
 
     // ------------------------------------------------------------------ الإرسال
     async void Send_Click(object sender, RoutedEventArgs e)
@@ -149,6 +196,11 @@ public partial class ImportView : UserControl, IPage
             MessageBox.Show("حدد كتاب واحد على الأقل.", cab.Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
+        int already = selected.Count(s => s.Status.State is FileState.Archived or FileState.InBasket);
+        if (already > 0 && MessageBox.Show($"{already} من الكتب المحددة مؤرشفة أو موجودة بالسلة سابقاً.\nترسلها مرة ثانية؟",
+                "كتب مكررة", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
 
         bool move = MoveBox.IsChecked == true;
         AppServices.Settings.MoveImportedFiles = move;

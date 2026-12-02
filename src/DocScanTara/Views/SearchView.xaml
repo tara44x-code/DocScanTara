@@ -1,6 +1,7 @@
 <UserControl x:Class="DocScanTara.Views.SearchView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AllowDrop="True" Drop="UserControl_Drop">
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" Text="البحث في الأرشيف" Style="{StaticResource Title}"/>
 
@@ -24,6 +25,12 @@
                     <Button Content="مسح الحقول" Click="Clear_Click"/>
                     <Button Content="تصدير النتائج (Excel)" Click="Export_Click"/>
                     <Button Content="طباعة سجل" Click="PrintList_Click"/>
+                    <Button Click="CheckFile_Click" ToolTip="اختر ملف (صورة أو PDF) والبرنامج يكلك إذا مؤرشف ويعرض بياناته. أو اسحب الملف وافلته هنا.">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8E5;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
+                            <TextBlock Text="فحص ملف: هل هو مؤرشف؟"/>
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
             </StackPanel>
         </Border>

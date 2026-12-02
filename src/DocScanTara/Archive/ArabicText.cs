@@ -43,14 +43,16 @@ public static class ArabicText
 
     static readonly string[] DateFormats =
     {
-        "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "d.M.yyyy", "yyyy-MM-dd", "yyyy/M/d", "d/M/yy", "dd/MM/yy",
+        "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "d.M.yyyy", "yyyy-MM-dd", "yyyy/M/d",
+        "d/M/yy", "dd/MM/yy", "d-M-yy", "d.M.yy",
+        "d/M", "d-M", "d.M", // بدون سنة = السنة الحالية
     };
 
     /// <summary>يقبل التاريخ بأكثر من شكل، ويرجعه yyyy-MM-dd للتخزين.</summary>
     public static bool TryParseDate(string? input, out DateTime date)
     {
         date = default;
-        var s = Normalize(input).Replace(" ", "");
+        var s = Normalize(input).Replace(" ", "").Replace('\\', '/').Replace('،', '/');
         if (s.Length == 0) return false;
         return DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
     }

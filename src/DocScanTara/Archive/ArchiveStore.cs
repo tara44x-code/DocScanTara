@@ -59,6 +59,11 @@ public sealed class ArchiveStore
 
             Db.SetFilePath(id, string.Join("|", stored));
 
+            // البصمات: ملفات المصدر (من وقت الإرسال للسلة) + الملفات النهائية بالأرشيف
+            Db.MarkBasketArchived(doc.DescriptorPath, id, cabinet.Id);
+            foreach (var f in stored)
+                if (FileHash.TryCompute(f) is { } h) Db.AddHash(h, cabinet.Id, ArchiveDb.StArchived, id, f);
+
             // بطاقة بنمط DocuWare مع الحقول
             var named = cabinet.Fields.Select(f => (f.Label, fields.TryGetValue(f.Key, out var v) ? v : ""));
             DwBasket.WriteDescriptor(Path.Combine(folder, baseName + ".dwxml"), baseName, primary, pages, named);
@@ -71,9 +76,24 @@ public sealed class ArchiveStore
             throw;
         }
 
-        if (deleteFromBasket) basket.Remove(doc);
+        if (deleteFromBasket)
+        {
+            basket.Remove(doc);
+            Db.RemoveBasketRef(doc.DescriptorPath);
+        }
         return id;
     }
+
+    /// <summary>يحسب بصمات الوثائق القديمة (مرة وحدة بالخلفية).</summary>
+    public void BackfillHashes()
+    {
+        foreach (var (id, cab, paths) in Db.DocsWithoutHashes())
+            foreach (var f in paths.Split('|', StringSplitOptions.RemoveEmptyEntries))
+                if (FileHash.TryCompute(f) is { } h) Db.AddHash(h, cab, ArchiveDb.StArchived, id, f);
+    }
+
+    /// <summary>حالة ملفات (جديد / بالسلة / مؤرشف) حسب بصمتها.</summary>
+    public Dictionary<string, FileStatus> StatusOf(IEnumerable<string> hashes) => Db.Lookup(hashes);
 
     public static string Summary(CabinetDefinition cabinet, IDictionary<string, string> fields) =>
         string.Join(" | ", cabinet.Fields.Take(3).Select(f => $"{f.Label}: {(fields.TryGetValue(f.Key, out var v) ? v : "")}"));

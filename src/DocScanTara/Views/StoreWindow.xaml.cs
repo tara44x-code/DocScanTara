@@ -107,7 +107,11 @@ public partial class StoreWindow : Window
                     tb.FlowDirection = FlowDirection.LeftToRight;
                     tb.TextAlignment = TextAlignment.Right;
                 }
-                if (f.Type == FieldType.Date) tb.ToolTip = "يوم/شهر/سنة — اضغط F2 لتاريخ اليوم";
+                if (f.Type == FieldType.Date)
+                {
+                    tb.ToolTip = "يوم/شهر/سنة — مثلاً 12/2/26 تصير 12/02/2026 — F2 لتاريخ اليوم";
+                    DateBoxes.AutoFormat(tb);
+                }
                 editor = tb;
             }
             editor.Margin = new Thickness(0, 6, 0, 0);
@@ -194,7 +198,11 @@ public partial class StoreWindow : Window
             if (Viewer.Rotation != 0)
                 foreach (var f in doc.ImageFiles) ImageTools.RotateFile(f, Viewer.Rotation);
 
-            await Task.Run(() => AppServices.Store.Store(_cab, doc, values, DeleteFromBasketBox.IsChecked == true, _basket));
+            // نقرا قيمة الخيار هنا على خيط الواجهة (قراءتها داخل Task.Run كانت سبب خطأ "different thread owns it")
+            bool deleteFromBasket = DeleteFromBasketBox.IsChecked == true;
+            var cab = _cab;
+            var basket = _basket;
+            await Task.Run(() => AppServices.Store.Store(cab, doc, values, deleteFromBasket, basket));
             SavedCount++;
 
             AddToSuggestions(values);

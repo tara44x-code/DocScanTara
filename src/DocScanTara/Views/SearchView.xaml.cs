@@ -136,6 +136,56 @@ public partial class SearchView : UserControl, IPage
         RunSearch();
     }
 
+    // ------------------------------------------------------------------ فحص ملف
+    void CheckFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "اختر الملف حتى نفحصه",
+            Filter = "الصور و PDF|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.dwtiff;*.gif;*.pdf|كل الملفات|*.*",
+        };
+        if (dlg.ShowDialog() == true) _ = CheckFileAsync(dlg.FileName);
+    }
+
+    void UserControl_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) _ = CheckFileAsync(files[0]);
+    }
+
+    /// <summary>يحسب بصمة الملف ويدور عليها بالأرشيف والسلال.</summary>
+    async Task CheckFileAsync(string path)
+    {
+        StatusText.Text = "جاري فحص الملف...";
+        var hash = await Task.Run(() => FileHash.TryCompute(path));
+        if (hash == null)
+        {
+            StatusText.Text = "تعذر قراءة الملف.";
+            return;
+        }
+        var st = AppServices.Store.StatusOf(new[] { hash }).GetValueOrDefault(hash);
+        var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == st?.CabinetId);
+        var name = Path.GetFileName(path);
+        var owner = Window.GetWindow(this);
+
+        if (st?.State == FileState.Archived && st.DocId is long id && cab != null)
+        {
+            StatusText.Text = $"{name}: مؤرشف بـ {cab.Name} برقم {id}";
+            new DocumentWindow(cab, id) { Owner = owner }.ShowDialog();
+        }
+        else if (st?.State == FileState.InBasket)
+        {
+            StatusText.Text = $"{name}: موجود بسلة {cab?.Name}، بعده ما انحفظ.";
+            MessageBox.Show(owner, $"الملف موجود بسلة \"{cab?.Name}\" وبعده ما انحفظ (ما انفهرس).\nروح لصفحة السلال حتى تكمل حفظه.",
+                "فحص ملف", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        else
+        {
+            StatusText.Text = $"{name}: غير مؤرشف.";
+            MessageBox.Show(owner, "هذا الملف غير مؤرشف.\n(البرنامج يتعرف على الملف حتى لو تغير اسمه أو مكانه، بس لازم يكون نفس الملف بدون تعديل)",
+                "فحص ملف", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
     // ------------------------------------------------------------------ تصدير وطباعة
     void Export_Click(object sender, RoutedEventArgs e)
     {
