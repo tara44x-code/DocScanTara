@@ -8,6 +8,7 @@ using System.Windows.Media;
 using DocScanTara.Archive;
 using DocScanTara.Core;
 using DocScanTara.DocuWare;
+using DocScanTara.Imaging;
 using Microsoft.Win32;
 
 namespace DocScanTara.Views;
@@ -146,21 +147,23 @@ public partial class ImportView : UserControl, IPage
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         _items.Clear();
+        _dwBasketDirs.Clear();
         _pending = 0;
         Preview.Clear();
         SetBusy(true);
 
         bool recursive = RecursiveBox.IsChecked == true;
-        // نستبعد مجلدات البرنامج (الأرشيف والسلال) حتى ما نستورد ملفاتنا نفسها
-        var exclude = new[] { AppServices.Settings.DataRoot }
-            .Concat(AppServices.Cabinets.Select(c => AppServices.Settings.BasketPathFor(c)))
+        // نستبعد مجلد بيانات البرنامج فقط (أرشيفه وسلاله الداخلية). سلال DocuWare تنقرا عادي.
+        var st = AppServices.Settings;
+        var exclude = new[] { st.ArchiveRoot, st.DefaultBasketRoot, AppServices.TempFolder }
             .Select(p => Path.GetFullPath(p).TrimEnd('\\') + "\\")
             .ToList();
 
         try
         {
             var progress = new Progress<int>(n => StatusText.Text = $"جاري قراءة المجلدات... لكيت {n:N0} ملف");
-            var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude, progress, ct), ct);
+            var seen = new int[2]; // [0] كل الملفات، [1] المجلدات
+            var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude, progress, ct, seen), ct);
             if (ct.IsCancellationRequested) return;
 
             // مجلد كبير = قائمة (أسرع). مجلد صغير = صور مصغرة
@@ -185,7 +188,9 @@ public partial class ImportView : UserControl, IPage
             _pending = items.Count;
             LoadProgress.Maximum = Math.Max(1, items.Count);
             LoadProgress.Value = 0;
-            if (items.Count == 0) EmptyText.Text = "ما لكيت صور أو PDF بهذا المكان";
+            if (items.Count == 0)
+                EmptyText.Text = $"ما لكيت صور أو PDF بهذا المكان\n(فحصت {seen[0]:N0} ملف بـ {seen[1]:N0} مجلد" +
+                                 (recursive ? ")" : " — فعّل \"مع المجلدات الفرعية\")");
             UpdateStatus();
             await CheckStatusesAsync(items, ct);
             if (files.Count >= MaxFiles)
@@ -211,7 +216,7 @@ public partial class ImportView : UserControl, IPage
     }
 
     /// <summary>يقرا كل الصور و PDF بالمكان (ومجلداته الفرعية)، ويتخطى مجلدات النظام.</summary>
-    static List<FileInfo> EnumerateFiles(string folder, bool recursive, List<string> exclude, IProgress<int> progress, CancellationToken ct)
+    static List<FileInfo> EnumerateFiles(string folder, bool recursive, List<string> exclude, IProgress<int> progress, CancellationToken ct, int[] seen)
     {
         var result = new List<FileInfo>();
         var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
@@ -221,13 +226,21 @@ public partial class ImportView : UserControl, IPage
         {
             ct.ThrowIfCancellationRequested();
             var dir = stack.Pop();
+            seen[1]++;
             var full = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
             if (exclude.Any(x => full.StartsWith(x, StringComparison.OrdinalIgnoreCase))) continue;
             try
             {
                 foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", opts))
                 {
-                    if (!DwBasket.SupportedExt.Contains(f.Extension.ToLowerInvariant())) continue;
+                    seen[0]++;
+                    var ext = f.Extension.ToLowerInvariant();
+                    if (!DwBasket.SupportedExt.Contains(ext))
+                    {
+                        // امتداد غريب (مثل ملفات DocuWare): نفحص المحتوى، إلا الأنواع الواضحة إنها مو كتب
+                        if (NotDocs.Contains(ext) || f.Length < 200 || f.Name.StartsWith("DOCU", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (ImageTools.Sniff(f.FullName) == null) continue;
+                    }
                     result.Add(f);
                     if (result.Count % 200 == 0) progress.Report(result.Count);
                     if (result.Count >= MaxFiles) break;
@@ -240,6 +253,41 @@ public partial class ImportView : UserControl, IPage
         }
         progress.Report(result.Count);
         return result.OrderBy(f => f.DirectoryName, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.LastWriteTime).ToList();
+    }
+
+    static readonly HashSet<string> NotDocs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".sys", ".ini", ".inf", ".lnk", ".log", ".txt", ".xml", ".json", ".db", ".mdb", ".ldb",
+        ".js", ".css", ".htm", ".html", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip", ".rar", ".7z",
+        ".mp3", ".mp4", ".avi", ".mkv", ".wav", ".msi", ".iso", ".cab", ".bat", ".cmd", ".ps1", ".tmp", ".bak",
+        ".frm", ".myd", ".myi", ".ibd", ".dwxml", ".cfg", ".config",
+    };
+
+    // ------------------------------------------------------------------ مجلدات DocuWare
+    /// <summary>مجلد حفظ خزانة DocuWare، مثل "File_cab.000001" أو "وارد.000001".</summary>
+    static readonly System.Text.RegularExpressions.Regex DwStorageFolder = new(@"\.\d{6}$");
+
+    static string? DocuWareStorageOf(string path)
+    {
+        var dir = Path.GetDirectoryName(path);
+        while (!string.IsNullOrEmpty(dir))
+        {
+            var name = Path.GetFileName(dir);
+            if (DwStorageFolder.IsMatch(name)) return name;
+            dir = Path.GetDirectoryName(dir);
+        }
+        return null;
+    }
+
+    readonly Dictionary<string, bool> _dwBasketDirs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>هل الملف داخل سلة DocuWare (مجلد بيه BASKET.INI)؟</summary>
+    bool InDocuWareBasket(string path)
+    {
+        var dir = Path.GetDirectoryName(path) ?? "";
+        if (!_dwBasketDirs.TryGetValue(dir, out var yes))
+            _dwBasketDirs[dir] = yes = File.Exists(Path.Combine(dir, "BASKET.INI"));
+        return yes;
     }
 
     /// <summary>
@@ -284,10 +332,22 @@ public partial class ImportView : UserControl, IPage
         }
     }
 
-    static void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs)
+    void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs)
     {
         it.Status = it.Hash != null && statuses.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
         it.Info = "";
+        if (it.Status.State == FileState.New)
+        {
+            if (DocuWareStorageOf(it.FilePath) is { } storage)
+            {
+                it.Status = new FileStatus(FileState.DocuWareArchived, null, null);
+                it.Info = $"بخزانة DocuWare: {storage}";
+            }
+            else if (InDocuWareBasket(it.FilePath))
+            {
+                it.Info = $"من سلة DocuWare: {Path.GetFileName(Path.GetDirectoryName(it.FilePath))} (بعده ما مؤرشف)";
+            }
+        }
         if (it.Status is { State: FileState.Archived, DocId: long id } && docs.TryGetValue(id, out var doc))
         {
             var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == doc.CabinetId);
@@ -322,7 +382,7 @@ public partial class ImportView : UserControl, IPage
     {
         if (_search.Length > 0 && !t.SearchKey.Contains(_search)) return false;
         if (TabAll?.IsChecked == true) return true;
-        if (TabArchived?.IsChecked == true) return t.Status.State == FileState.Archived;
+        if (TabArchived?.IsChecked == true) return t.Status.State is FileState.Archived or FileState.DocuWareArchived;
         if (TabBasket?.IsChecked == true) return t.Status.State == FileState.InBasket;
         return t.Status.State == FileState.New;
     }
@@ -380,7 +440,7 @@ public partial class ImportView : UserControl, IPage
     void UpdateStatus()
     {
         if (StatusText == null || FilesList == null || TabAll == null) return;
-        int archived = _items.Count(i => i.Status.State == FileState.Archived);
+        int archived = _items.Count(i => i.Status.State is FileState.Archived or FileState.DocuWareArchived);
         int fresh = _items.Count(i => i.Status.State == FileState.New);
         int basket = _items.Count(i => i.Status.State == FileState.InBasket);
         TabNew.Content = $"غير مؤرشفة ({fresh:N0})";
@@ -406,7 +466,7 @@ public partial class ImportView : UserControl, IPage
             return;
         }
 
-        int already = selected.Count(s => s.Status.State is FileState.Archived or FileState.InBasket);
+        int already = selected.Count(s => s.Status.State is FileState.Archived or FileState.InBasket or FileState.DocuWareArchived);
         if (already > 0 && MessageBox.Show($"{already} من الكتب المحددة مؤرشفة أو موجودة بالسلة سابقاً.\nترسلها مرة ثانية؟",
                 "كتب مكررة", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;

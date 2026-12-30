@@ -56,6 +56,7 @@ public sealed class ThumbItem : INotifyPropertyChanged
     public string StatusText => Status.State switch
     {
         FileState.Archived => $"مؤرشف ✓ {CabName(Status.CabinetId)} #{Status.DocId}",
+        FileState.DocuWareArchived => "مؤرشف بـ DocuWare ✓",
         FileState.InBasket => $"بالسلة: {CabName(Status.CabinetId)}",
         FileState.New => "غير مؤرشف",
         _ => "",
@@ -63,7 +64,7 @@ public sealed class ThumbItem : INotifyPropertyChanged
 
     public Brush StatusBrush => Status.State switch
     {
-        FileState.Archived => (Brush)Application.Current.FindResource("Success"),
+        FileState.Archived or FileState.DocuWareArchived => (Brush)Application.Current.FindResource("Success"),
         FileState.InBasket => (Brush)Application.Current.FindResource("Warning"),
         _ => (Brush)Application.Current.FindResource("Muted"),
     };

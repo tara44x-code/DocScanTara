@@ -9,7 +9,34 @@ namespace DocScanTara.Imaging;
 /// <summary>أدوات الصور: عرض الصفحات، الصور المصغرة، دمج TIFF، التدوير، وقراءة PDF.</summary>
 public static class ImageTools
 {
-    public static bool IsPdf(string path) => path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+    public static bool IsPdf(string path) =>
+        path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || (!HasKnownExtension(path) && Sniff(path) == ".pdf");
+
+    static readonly string[] KnownExt = { ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".dwtiff", ".gif", ".pdf" };
+    public static bool HasKnownExtension(string path) => KnownExt.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>
+    /// يتعرف على نوع الملف من محتواه (مو من امتداده)، لأن DocuWare يحفظ الصور بامتدادات غريبة.
+    /// يرجع الامتداد المناسب أو null إذا مو صورة ولا PDF.
+    /// </summary>
+    public static string? Sniff(string path)
+    {
+        try
+        {
+            Span<byte> b = stackalloc byte[8];
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 16);
+            int n = fs.Read(b);
+            if (n < 4) return null;
+            if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return ".jpg";
+            if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return ".png";
+            if ((b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A && b[3] == 0) || (b[0] == 0x4D && b[1] == 0x4D && b[2] == 0 && b[3] == 0x2A)) return ".DWTiff";
+            if (b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46) return ".pdf";
+            if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38) return ".gif";
+            if (b[0] == 0x42 && b[1] == 0x4D && n >= 6) return ".bmp";
+            return null;
+        }
+        catch { return null; }
+    }
 
     static T RunSync<T>(Func<Task<T>> f) => Task.Run(f).GetAwaiter().GetResult();
 

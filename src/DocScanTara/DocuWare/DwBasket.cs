@@ -92,12 +92,13 @@ public sealed partial class DwBasket
         if (sourceFiles.Count == 1)
         {
             var src = sourceFiles[0];
-            imagePath = Path.Combine(Folder, baseName + MapExtension(Path.GetExtension(src)));
+            var ext = ImageTools.HasKnownExtension(src) ? Path.GetExtension(src) : ImageTools.Sniff(src) ?? Path.GetExtension(src);
+            imagePath = Path.Combine(Folder, baseName + MapExtension(ext));
             if (moveSource) File.Move(src, imagePath); else File.Copy(src, imagePath);
         }
         else
         {
-            if (sourceFiles.Any(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
+            if (sourceFiles.Any(ImageTools.IsPdf))
                 throw new InvalidOperationException("لا يمكن دمج ملفات PDF مع صور في كتاب واحد. أضف كل PDF ككتاب مستقل.");
             imagePath = Path.Combine(Folder, baseName + ".DWTiff");
             ImageTools.SaveMultiPageTiff(sourceFiles, imagePath);

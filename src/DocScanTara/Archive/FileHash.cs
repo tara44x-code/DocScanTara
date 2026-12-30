@@ -17,7 +17,15 @@ public static class FileHash
     }
 }
 
-public enum FileState { Unknown, New, InBasket, Archived }
+public enum FileState
+{
+    Unknown,
+    New,
+    InBasket,
+    Archived,
+    /// <summary>داخل مجلد حفظ خزانة DocuWare (مثل File_cab.000001) — مؤرشف ببرنامج DocuWare.</summary>
+    DocuWareArchived,
+}
 
 /// <summary>حالة ملف: جديد، بالسلة، أو مؤرشف (ووين).</summary>
 public sealed record FileStatus(FileState State, string? CabinetId, long? DocId);
