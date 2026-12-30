@@ -15,6 +15,21 @@ public sealed class ThumbItem : INotifyPropertyChanged
     public BasketDocument? BasketDoc { get; init; }
     public string Title { get; init; } = "";
     public string SubTitle { get; init; } = "";
+    /// <summary>المجلد (نسبة للمكان المختار) — يظهر بوضع القائمة.</summary>
+    public string Folder { get; init; } = "";
+    public DateTime Modified { get; init; }
+    public string ModifiedText => Modified == default ? "" : Modified.ToString("yyyy/MM/dd");
+
+    string _info = "";
+    /// <summary>بيانات الكتاب المؤرشف (رقم الكتاب، الموضوع...).</summary>
+    public string Info
+    {
+        get => _info;
+        set { _info = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Info))); }
+    }
+
+    /// <summary>نص البحث (موحّد): اسم الملف + المجلد + بيانات الكتاب.</summary>
+    public string SearchKey { get; set; } = "";
     public Visibility PdfBadge => ImageTools.IsPdf(FilePath) ? Visibility.Visible : Visibility.Collapsed;
 
     BitmapSource? _thumb;

@@ -1,11 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Windows.Data;
-using DocScanTara.Archive;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using DocScanTara.Archive;
 using DocScanTara.Core;
 using DocScanTara.DocuWare;
 using Microsoft.Win32;
@@ -13,14 +13,19 @@ using Microsoft.Win32;
 namespace DocScanTara.Views;
 
 /// <summary>
-/// اختيار بارتشن/مجلد ← عرض الكتب كصور مصغرة ← تحديد بالماوس ← إرسال للصادر أو الوارد ← الحفظ كتاب كتاب.
+/// استيراد وفرز: تختار بارتشن أو مجلد من الشجرة ← البرنامج يقرا كل الكتب (مع المجلدات الفرعية)
+/// ← يفرزها: غير مؤرشفة / مؤرشفة / بالسلة ← تبحث بيها ← ترسل غير المؤرشفة للوارد أو الصادر.
 /// </summary>
 public partial class ImportView : UserControl, IPage
 {
     readonly ObservableCollection<ThumbItem> _items = new();
     ICollectionView _view = null!;
-    CancellationTokenSource? _thumbCts;
+    CancellationTokenSource? _cts;
     bool _ready;
+    int _pending;
+    string _search = "";
+    const int MaxFiles = 30000;
+    const int ThumbModeLimit = 400;
 
     public ImportView()
     {
@@ -28,6 +33,7 @@ public partial class ImportView : UserControl, IPage
         _view = CollectionViewSource.GetDefaultView(_items);
         _view.Filter = o => o is ThumbItem t && PassesFilter(t);
         FilesList.ItemsSource = _view;
+        ApplyViewMode();
         Loaded += (_, _) => Init();
     }
 
@@ -35,29 +41,79 @@ public partial class ImportView : UserControl, IPage
     {
         if (_ready || AppServices.Settings == null) return;
         _ready = true;
-
-        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Network))
-            DrivesBox.Items.Add(d.Name);
-
-        FolderBox.Text = AppServices.Settings.LastImportFolder;
         MoveBox.IsChecked = AppServices.Settings.MoveImportedFiles;
-
+        BuildTree();
         BuildDropTargets();
         BuildContextMenu();
+        var last = AppServices.Settings.LastImportFolder;
+        if (Directory.Exists(last)) FolderBox.Text = last;
         UpdateStatus();
     }
 
     public void OnShown() => Init();
 
-    // ------------------------------------------------------------------ اختيار المكان
-    void Drives_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    // ------------------------------------------------------------------ شجرة البارتشنات والمجلدات
+    static readonly object Dummy = new();
+
+    void BuildTree()
     {
-        if (DrivesBox.SelectedItem is string d) FolderBox.Text = d;
+        FolderTree.Items.Clear();
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Network))
+        {
+            string label;
+            try { label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name}  {d.VolumeLabel}"; }
+            catch { label = d.Name; }
+            FolderTree.Items.Add(MakeNode(d.RootDirectory.FullName, label, "\uEDA2"));
+        }
     }
 
+    TreeViewItem MakeNode(string path, string text, string glyph = "\uE8B7")
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = glyph, Style = (Style)FindResource("Glyph"), FontSize = 14, Margin = new Thickness(0, 0, 6, 0), Foreground = (Brush)FindResource("Warning") });
+        sp.Children.Add(new TextBlock { Text = text, FlowDirection = FlowDirection.LeftToRight });
+        var node = new TreeViewItem { Header = sp, Tag = path, Padding = new Thickness(2, 3, 2, 3) };
+        node.Items.Add(Dummy);
+        node.Expanded += Node_Expanded;
+        return node;
+    }
+
+    void Node_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TreeViewItem node || node.Items.Count != 1 || node.Items[0] != Dummy) return;
+        node.Items.Clear();
+        try
+        {
+            var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+            foreach (var dir in Directory.EnumerateDirectories((string)node.Tag, "*", opts).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase))
+                if (!IsSkippedFolder(dir)) node.Items.Add(MakeNode(dir, Path.GetFileName(dir)));
+        }
+        catch { /* بدون صلاحية */ }
+        e.Handled = true;
+    }
+
+    void FolderTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (FolderTree.SelectedItem is TreeViewItem { Tag: string path })
+        {
+            FolderBox.Text = path;
+            LoadFiles();
+        }
+    }
+
+    /// <summary>مجلدات النظام والبرامج ما بيها كتب، نتخطاها حتى يصير الفحص أسرع.</summary>
+    static readonly HashSet<string> SkippedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "Program Files", "Program Files (x86)", "ProgramData", "AppData", "$Recycle.Bin",
+        "System Volume Information", "Recovery", "PerfLogs", "MSOCache", "node_modules", ".git",
+    };
+
+    static bool IsSkippedFolder(string dir) => SkippedNames.Contains(Path.GetFileName(dir.TrimEnd('\\')));
+
+    // ------------------------------------------------------------------ اختيار المكان
     void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog { Title = "اختر مجلد الكتب" };
+        var dlg = new OpenFolderDialog { Title = "اختر البارتشن أو مجلد الكتب" };
         if (Directory.Exists(FolderBox.Text)) dlg.InitialDirectory = FolderBox.Text;
         if (dlg.ShowDialog() == true)
         {
@@ -72,77 +128,199 @@ public partial class ImportView : UserControl, IPage
     }
 
     void Load_Click(object sender, RoutedEventArgs e) => LoadFiles();
+    void Cancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
+    // ------------------------------------------------------------------ القراءة والفرز
     async void LoadFiles()
     {
         var folder = FolderBox.Text.Trim();
         if (!Directory.Exists(folder))
         {
-            MessageBox.Show("المجلد غير موجود.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (folder.Length > 0) MessageBox.Show("المجلد غير موجود.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         AppServices.Settings.LastImportFolder = folder;
         AppServices.Settings.Save();
 
-        _thumbCts?.Cancel();
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
         _items.Clear();
         _pending = 0;
         Preview.Clear();
-        StatusText.Text = "جاري القراءة...";
+        SetBusy(true);
 
         bool recursive = RecursiveBox.IsChecked == true;
-        // نستبعد مجلدات السلال والأرشيف حتى ما نستورد ملفاتنا نفسها
+        // نستبعد مجلدات البرنامج (الأرشيف والسلال) حتى ما نستورد ملفاتنا نفسها
         var exclude = new[] { AppServices.Settings.DataRoot }
-            .Concat(AppServices.Cabinets.Select(AppServices.Settings.BasketPathFor))
+            .Concat(AppServices.Cabinets.Select(c => AppServices.Settings.BasketPathFor(c)))
             .Select(p => Path.GetFullPath(p).TrimEnd('\\') + "\\")
             .ToList();
 
-        var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude));
-        var items = files.Select(f =>
+        try
         {
-            var fi = new FileInfo(f);
-            return new ThumbItem
-            {
-                FilePath = f,
-                Title = fi.Name,
-                SubTitle = $"{fi.LastWriteTime:yyyy/MM/dd}  •  {fi.Length / 1024:N0} KB",
-            };
-        }).ToList();
-        _pending = items.Count;
-        UpdateStatus();
-        _thumbCts = new CancellationTokenSource();
-        await CheckStatusesAsync(items, _thumbCts.Token);
-    }
-
-    int _pending; // ملفات بعدها ما انفحصت
-
-    // ------------------------------------------------------------------ هل الملف مؤرشف؟
-    /// <summary>يحسب بصمة كل ملف ويقارنها بالأرشيف والسلال.</summary>
-    async Task CheckStatusesAsync(List<ThumbItem> items, CancellationToken ct)
-    {
-        foreach (var batch in items.Chunk(40))
-        {
+            var progress = new Progress<int>(n => StatusText.Text = $"جاري قراءة المجلدات... لكيت {n:N0} ملف");
+            var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude, progress, ct), ct);
             if (ct.IsCancellationRequested) return;
-            var results = await Task.Run(() =>
+
+            // مجلد كبير = قائمة (أسرع). مجلد صغير = صور مصغرة
+            if (files.Count > ThumbModeLimit) ViewList.IsChecked = true;
+            else ViewThumbs.IsChecked = true;
+
+            var root = folder.TrimEnd('\\');
+            var items = files.Select(f =>
             {
-                foreach (var it in batch) it.Hash ??= FileHash.TryCompute(it.FilePath);
-                return AppServices.Store.StatusOf(batch.Where(b => b.Hash != null).Select(b => b.Hash!));
-            });
-            if (ct.IsCancellationRequested) return;
-            // نضيف الكتاب للقائمة بعد ما نعرف حالته، حتى المؤرشف ما يطلع بتبويب "غير مؤرشفة" ولا لحظة
-            foreach (var it in batch)
-            {
-                it.Status = it.Hash != null && results.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
-                _items.Add(it);
-            }
-            _pending -= batch.Length;
+                var dir = Path.GetDirectoryName(f.FullName) ?? "";
+                var rel = dir.Length > root.Length ? dir[(root.Length + 1)..] : "";
+                return new ThumbItem
+                {
+                    FilePath = f.FullName,
+                    Title = f.Name,
+                    Folder = rel.Length == 0 ? "(المجلد الرئيسي)" : rel,
+                    Modified = f.LastWriteTime,
+                    SubTitle = $"{f.LastWriteTime:yyyy/MM/dd}  •  {f.Length / 1024:N0} KB",
+                };
+            }).ToList();
+
+            _pending = items.Count;
+            LoadProgress.Maximum = Math.Max(1, items.Count);
+            LoadProgress.Value = 0;
+            if (items.Count == 0) EmptyText.Text = "ما لكيت صور أو PDF بهذا المكان";
             UpdateStatus();
-            _ = ThumbItem.LoadThumbsAsync(batch.Where(PassesFilter), ct);
+            await CheckStatusesAsync(items, ct);
+            if (files.Count >= MaxFiles)
+                StatusText.Text += $"   •   (أول {MaxFiles:N0} ملف فقط — اختر مجلد أصغر)";
+        }
+        catch (OperationCanceledException) { StatusText.Text = "تم الإيقاف."; }
+        catch (Exception ex)
+        {
+            AppServices.Log(ex);
+            StatusText.Text = "خطأ بالقراءة: " + ex.Message;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) SetBusy(false);
+            else if (_cts?.Token == ct) SetBusy(false);
         }
     }
 
+    void SetBusy(bool busy)
+    {
+        CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        LoadProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>يقرا كل الصور و PDF بالمكان (ومجلداته الفرعية)، ويتخطى مجلدات النظام.</summary>
+    static List<FileInfo> EnumerateFiles(string folder, bool recursive, List<string> exclude, IProgress<int> progress, CancellationToken ct)
+    {
+        var result = new List<FileInfo>();
+        var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+        var stack = new Stack<string>();
+        stack.Push(folder);
+        while (stack.Count > 0 && result.Count < MaxFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var dir = stack.Pop();
+            var full = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+            if (exclude.Any(x => full.StartsWith(x, StringComparison.OrdinalIgnoreCase))) continue;
+            try
+            {
+                foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", opts))
+                {
+                    if (!DwBasket.SupportedExt.Contains(f.Extension.ToLowerInvariant())) continue;
+                    result.Add(f);
+                    if (result.Count % 200 == 0) progress.Report(result.Count);
+                    if (result.Count >= MaxFiles) break;
+                }
+                if (recursive)
+                    foreach (var sub in Directory.EnumerateDirectories(dir, "*", opts).OrderByDescending(x => x))
+                        if (!IsSkippedFolder(sub)) stack.Push(sub);
+            }
+            catch { /* مجلد بدون صلاحية */ }
+        }
+        progress.Report(result.Count);
+        return result.OrderBy(f => f.DirectoryName, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.LastWriteTime).ToList();
+    }
+
+    /// <summary>
+    /// يحسب بصمة كل ملف (ويتذكرها حتى المرة الجاية تكون فورية)، ويقارنها بالأرشيف والسلال،
+    /// ويجيب بيانات الكتب المؤرشفة حتى تكدر تبحث بيها.
+    /// </summary>
+    async Task CheckStatusesAsync(List<ThumbItem> items, CancellationToken ct)
+    {
+        var db = AppServices.Store.Db;
+        foreach (var batch in items.Chunk(150))
+        {
+            ct.ThrowIfCancellationRequested();
+            var (statuses, docs) = await Task.Run(() =>
+            {
+                var infos = batch.Select(b => new FileInfo(b.FilePath)).ToList();
+                var keys = infos.Select(fi => (fi.FullName, fi.Exists ? fi.Length : 0L, fi.Exists ? fi.LastWriteTimeUtc.Ticks : 0L)).ToList();
+                var cached = db.CachedHashes(keys);
+                var fresh = new List<(string, long, long, string)>();
+                foreach (var (it, key) in batch.Zip(keys))
+                {
+                    if (ct.IsCancellationRequested) break;
+                    if (cached.TryGetValue(it.FilePath, out var h)) { it.Hash = h; continue; }
+                    it.Hash = FileHash.TryCompute(it.FilePath);
+                    if (it.Hash != null) fresh.Add((key.Item1, key.Item2, key.Item3, it.Hash));
+                }
+                if (fresh.Count > 0) db.CacheHashes(fresh);
+                var st = AppServices.Store.StatusOf(batch.Where(b => b.Hash != null).Select(b => b.Hash!));
+                var ids = st.Values.Where(v => v.State == FileState.Archived && v.DocId != null).Select(v => v.DocId!.Value);
+                return (st, db.GetMany(ids));
+            }, ct);
+            ct.ThrowIfCancellationRequested();
+
+            foreach (var it in batch)
+            {
+                ApplyStatus(it, statuses, docs);
+                _items.Add(it);
+            }
+            _pending -= batch.Length;
+            LoadProgress.Value += batch.Length;
+            UpdateStatus();
+            if (ViewThumbs.IsChecked == true) _ = ThumbItem.LoadThumbsAsync(batch.Where(PassesFilter), ct);
+        }
+    }
+
+    static void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs)
+    {
+        it.Status = it.Hash != null && statuses.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
+        it.Info = "";
+        if (it.Status is { State: FileState.Archived, DocId: long id } && docs.TryGetValue(id, out var doc))
+        {
+            var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == doc.CabinetId);
+            it.Info = cab == null ? "" : string.Join("  •  ", cab.Fields
+                .Where(f => f.Type != FieldType.Memo && doc[f.Key].Length > 0)
+                .Take(4)
+                .Select(f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(doc[f.Key]) : doc[f.Key]));
+        }
+        it.SearchKey = ArabicText.Normalize($"{it.Title} {it.Folder} {it.Info}");
+    }
+
+    /// <summary>بعد الإرسال أو الحفظ: نعيد فحص حالة الكتب المحددة حتى تنتقل للتبويب الصح.</summary>
+    async Task RecheckAsync(List<ThumbItem> items)
+    {
+        var gone = items.Where(i => !File.Exists(i.FilePath)).ToList();
+        foreach (var g in gone) _items.Remove(g);
+        var left = items.Except(gone).Where(i => i.Hash != null).ToList();
+        if (left.Count == 0) { UpdateStatus(); return; }
+        var (statuses, docs) = await Task.Run(() =>
+        {
+            var st = AppServices.Store.StatusOf(left.Select(i => i.Hash!));
+            var ids = st.Values.Where(v => v.State == FileState.Archived && v.DocId != null).Select(v => v.DocId!.Value);
+            return (st, AppServices.Store.Db.GetMany(ids));
+        });
+        foreach (var it in left) ApplyStatus(it, statuses, docs);
+        _view.Refresh();
+        UpdateStatus();
+    }
+
+    // ------------------------------------------------------------------ التبويبات والبحث والعرض
     bool PassesFilter(ThumbItem t)
     {
+        if (_search.Length > 0 && !t.SearchKey.Contains(_search)) return false;
         if (TabAll?.IsChecked == true) return true;
         if (TabArchived?.IsChecked == true) return t.Status.State == FileState.Archived;
         if (TabBasket?.IsChecked == true) return t.Status.State == FileState.InBasket;
@@ -156,29 +334,42 @@ public partial class ImportView : UserControl, IPage
         _view.Refresh();
         Preview.Clear();
         UpdateStatus();
-        // الصور المصغرة للي صاروا ظاهرين
-        if (_thumbCts != null)
-            _ = ThumbItem.LoadThumbsAsync(_items.Where(i => i.Thumb == null && PassesFilter(i)), _thumbCts.Token);
+        LoadVisibleThumbs();
     }
 
-    static List<string> EnumerateFiles(string folder, bool recursive, List<string> exclude)
+    void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var opts = new EnumerationOptions
-        {
-            RecurseSubdirectories = recursive,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.System | FileAttributes.Hidden,
-        };
-        return Directory.EnumerateFiles(folder, "*", opts)
-            .Where(f => DwBasket.SupportedExt.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Where(f => !exclude.Any(x => Path.GetFullPath(f).StartsWith(x, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(f => File.GetLastWriteTime(f))
-            .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .Take(5000)
-            .ToList();
+        _search = ArabicText.Normalize(SearchBox.Text);
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_view == null) return;
+        _view.Refresh();
+        UpdateStatus();
+        LoadVisibleThumbs();
     }
 
-    // ------------------------------------------------------------------ التحديد والمعاينة
+    void View_Checked(object sender, RoutedEventArgs e)
+    {
+        if (FilesList == null) return;
+        ApplyViewMode();
+        LoadVisibleThumbs();
+    }
+
+    void ApplyViewMode()
+    {
+        bool thumbs = ViewThumbs.IsChecked == true;
+        FilesList.ItemTemplate = (DataTemplate)FindResource(thumbs ? "ThumbTemplate" : "RowTemplate");
+        FilesList.ItemContainerStyle = (Style)FindResource(thumbs ? "ThumbItemStyle" : "RowItemStyle");
+        FilesList.ItemsPanel = (ItemsPanelTemplate)FindResource(thumbs ? "WrapPanelTemplate" : "ListPanel");
+        ScrollViewer.SetCanContentScroll(FilesList, !thumbs);
+    }
+
+    void LoadVisibleThumbs()
+    {
+        if (ViewThumbs?.IsChecked != true || _cts == null) return;
+        var visible = _items.Where(i => i.Thumb == null && PassesFilter(i)).Take(ThumbModeLimit).ToList();
+        _ = ThumbItem.LoadThumbsAsync(visible, _cts.Token);
+    }
+
     async void FilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateStatus();
@@ -192,11 +383,16 @@ public partial class ImportView : UserControl, IPage
         int archived = _items.Count(i => i.Status.State == FileState.Archived);
         int fresh = _items.Count(i => i.Status.State == FileState.New);
         int basket = _items.Count(i => i.Status.State == FileState.InBasket);
-        TabNew.Content = $"غير مؤرشفة ({fresh})";
-        TabArchived.Content = $"مؤرشفة ({archived})";
-        TabBasket.Content = $"بالسلة ({basket})";
-        TabAll.Content = $"الكل ({_items.Count})";
-        StatusText.Text = (_pending > 0 ? $"جاري فحص الملفات... باقي {_pending}   •   " : "") + $"المحدد: {FilesList.SelectedItems.Count}";
+        TabNew.Content = $"غير مؤرشفة ({fresh:N0})";
+        TabArchived.Content = $"مؤرشفة ({archived:N0})";
+        TabBasket.Content = $"بالسلة ({basket:N0})";
+        TabAll.Content = $"الكل ({_items.Count:N0})";
+        int shown = _view?.Cast<object>().Count() ?? 0;
+        EmptyPanel.Visibility = shown == 0 && _pending == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_items.Count > 0 && shown == 0 && _pending == 0)
+            EmptyText.Text = _search.Length > 0 ? "ما لكيت كتاب يطابق البحث بهذا التبويب" : "ما كو كتب بهذا التبويب";
+        StatusText.Text = (_pending > 0 ? $"جاري الفرز... باقي {_pending:N0}   •   " : "") +
+                          $"المعروض: {shown:N0}   •   المحدد: {FilesList.SelectedItems.Count:N0}";
     }
 
     // ------------------------------------------------------------------ الإرسال
@@ -227,13 +423,11 @@ public partial class ImportView : UserControl, IPage
         StatusText.Text = "جاري الإرسال...";
         var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, move);
         IsEnabled = true;
-
-        // نشيل المرسل من القائمة
-        foreach (var s in selected) _items.Remove(s);
         Preview.Clear();
-        UpdateStatus();
+        await RecheckAsync(selected);
 
         Workflow.AskAndOpenStore(cab, docs, errors);
+        await RecheckAsync(selected); // بعد الحفظ تنتقل لتبويب "مؤرشفة"
     }
 
     // ------------------------------------------------------------------ مربعات الوارد / الصادر

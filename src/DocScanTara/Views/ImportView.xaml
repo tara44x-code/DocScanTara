@@ -11,8 +11,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" CornerRadius="7" Padding="14,6" Background="Transparent" Margin="1,0">
-                            <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Bd" CornerRadius="7" Padding="12,5" Background="Transparent" Margin="1,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -28,59 +28,145 @@
                 </Setter.Value>
             </Setter>
         </Style>
-    </UserControl.Resources>
-    <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="استيراد من مجلد أو بارتشن" Style="{StaticResource Title}"/>
 
-        <!-- اختيار المكان -->
-        <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
-            <StackPanel>
-                <DockPanel>
-                    <TextBlock Text="البارتشن:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox x:Name="DrivesBox" Width="110" SelectionChanged="Drives_SelectionChanged" FlowDirection="LeftToRight"/>
-                    <TextBlock Text="المجلد:" VerticalAlignment="Center" Margin="14,0,6,0"/>
-                    <Button DockPanel.Dock="Right" Content="تحميل الملفات" Style="{StaticResource PrimaryButton}" Click="Load_Click"/>
-                    <Button DockPanel.Dock="Right" Content="استعراض..." Click="Browse_Click"/>
-                    <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية"/>
-                    <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"/>
-                </DockPanel>
-                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
-                           Text="١) حدد الكتب: اسحب بالماوس على الفراغ بين الكتب، أو Ctrl للتحديد المتفرق، أو Shift للمتتالي، أو Ctrl+A للكل.   ٢) اسحب الكتب المحددة وافلتها على مربع الوارد أو الصادر (أو اضغط على المربع، أو كليك يمين)."/>
-            </StackPanel>
+        <!-- صف بوضع القائمة -->
+        <DataTemplate x:Key="RowTemplate">
+            <Grid Margin="2,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="3*"/>
+                    <ColumnDefinition Width="90"/>
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Margin="4,0,8,0">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding Folder}" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Info}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="RowItemStyle" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Padding="8,6" Background="White" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ItemsPanelTemplate x:Key="ListPanel">
+            <VirtualizingStackPanel/>
+        </ItemsPanelTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="استيراد وفرز الكتب" Style="{StaticResource Title}"/>
+
+        <!-- المكان المختار -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="10">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CancelButton" Content="إيقاف" Style="{StaticResource DangerButton}" Click="Cancel_Click" Visibility="Collapsed"/>
+                <Button DockPanel.Dock="Right" Content="تحديث" Click="Load_Click"/>
+                <Button DockPanel.Dock="Right" Click="Browse_Click" Style="{StaticResource PrimaryButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
+                        <TextBlock Text="اختيار مجلد..."/>
+                    </StackPanel>
+                </Button>
+                <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية" IsChecked="True" Click="Load_Click"/>
+                <TextBlock DockPanel.Dock="Left" Text="المكان:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"
+                         ToolTip="اختر بارتشن أو مجلد من الشجرة، أو اكتب المسار واضغط Enter"/>
+            </DockPanel>
         </Border>
 
         <Grid>
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" MinWidth="160"/>
+                <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="420"/>
+                <ColumnDefinition Width="380" MinWidth="280"/>
             </Grid.ColumnDefinitions>
-            <DockPanel Grid.Column="0">
-                <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                        CornerRadius="10" Padding="3" Margin="4,0,4,6" HorizontalAlignment="Left"
-                        ToolTip="البرنامج يعزل الكتب المؤرشفة سابقاً حتى لو تغير اسمها أو مكانها">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="TabNew" GroupName="St" Style="{StaticResource SegTab}" IsChecked="True" Checked="Tab_Checked" Content="غير مؤرشفة"/>
-                        <RadioButton x:Name="TabArchived" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="مؤرشفة"/>
-                        <RadioButton x:Name="TabBasket" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="بالسلة"/>
-                        <RadioButton x:Name="TabAll" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="الكل"/>
-                    </StackPanel>
-                </Border>
-                <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="8,6" FontWeight="SemiBold"/>
-                <ListBox x:Name="FilesList" SelectionMode="Extended"
-                         ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         SelectionChanged="FilesList_SelectionChanged" Background="Transparent"
-                         PreviewMouseLeftButtonDown="FilesList_PreviewMouseLeftButtonDown"
-                         PreviewMouseMove="FilesList_PreviewMouseMove"
-                         PreviewMouseLeftButtonUp="FilesList_PreviewMouseLeftButtonUp"/>
-            </DockPanel>
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+
+            <!-- شجرة البارتشنات والمجلدات -->
+            <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Padding="4">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="البارتشنات والمجلدات" Style="{StaticResource Section}" Margin="6,4,6,6"/>
+                    <TreeView x:Name="FolderTree" BorderThickness="0" SelectedItemChanged="FolderTree_SelectedItemChanged"/>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+            <!-- الكتب -->
             <DockPanel Grid.Column="2">
-                <!-- مربعات الإفلات: الوارد / الصادر -->
-                <UniformGrid x:Name="DropTargets" DockPanel.Dock="Top" Rows="1" Margin="0,0,0,8"/>
-                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <CheckBox x:Name="MergeBox" Content="دمج المحدد بكتاب واحد (صفحات)"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Border DockPanel.Dock="Left" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Padding="3"
+                            ToolTip="البرنامج يعزل الكتب المؤرشفة سابقاً حتى لو تغير اسمها أو مكانها">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TabNew" GroupName="St" Style="{StaticResource SegTab}" IsChecked="True" Checked="Tab_Checked" Content="غير مؤرشفة"/>
+                            <RadioButton x:Name="TabArchived" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="مؤرشفة"/>
+                            <RadioButton x:Name="TabBasket" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="بالسلة"/>
+                            <RadioButton x:Name="TabAll" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="الكل"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+                        <RadioButton x:Name="ViewThumbs" GroupName="View" Style="{StaticResource SegTab}" Checked="View_Checked" ToolTip="صور مصغرة">
+                            <TextBlock Text="&#xE8A9;" Style="{StaticResource Glyph}"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ViewList" GroupName="View" Style="{StaticResource SegTab}" Checked="View_Checked" ToolTip="قائمة (أسرع للمجلدات الكبيرة)" IsChecked="True">
+                            <TextBlock Text="&#xE8FD;" Style="{StaticResource Glyph}"/>
+                        </RadioButton>
+                    </StackPanel>
+                    <TextBox x:Name="SearchBox" Margin="8,0,0,0" TextChanged="SearchBox_TextChanged"
+                             ToolTip="ابحث باسم الملف، أو برقم الكتاب أو الموضوع أو الجهة للكتب المؤرشفة"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Top" x:Name="SearchHint" Text="بحث: اسم الملف، أو رقم الكتاب / الموضوع / الجهة للمؤرشف"
+                           Style="{StaticResource Hint}" Margin="10,-2,0,4" IsHitTestVisible="False"/>
+
+                <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="8,6" FontWeight="SemiBold"/>
+                <ProgressBar x:Name="LoadProgress" DockPanel.Dock="Bottom" Height="4" Margin="4,0" Visibility="Collapsed"/>
+
+                <Grid>
+                    <ListBox x:Name="FilesList" SelectionMode="Extended" BorderThickness="1" BorderBrush="{StaticResource Border}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             SelectionChanged="FilesList_SelectionChanged" Background="#FBFCFE"
+                             PreviewMouseLeftButtonDown="FilesList_PreviewMouseLeftButtonDown"
+                             PreviewMouseMove="FilesList_PreviewMouseMove"
+                             PreviewMouseLeftButtonUp="FilesList_PreviewMouseLeftButtonUp"/>
+                    <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="40" Foreground="#B6BFCC" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="EmptyText" Text="اختر بارتشن أو مجلد من الشجرة" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+            <!-- الإرسال والمعاينة -->
+            <DockPanel Grid.Column="4">
+                <UniformGrid x:Name="DropTargets" DockPanel.Dock="Top" Rows="1" Margin="0,0,0,6"/>
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <CheckBox x:Name="MergeBox" Content="دمج المحدد بكتاب واحد"/>
                     <CheckBox x:Name="MoveBox" Content="نقل الملفات (حذف الأصل)"/>
                 </WrapPanel>
                 <v:PageViewer x:Name="Preview"/>

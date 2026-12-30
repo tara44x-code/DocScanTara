@@ -41,6 +41,11 @@ public sealed class ArchiveDb
                 at TEXT);
             CREATE INDEX IF NOT EXISTS ix_fh_hash ON file_hashes(hash);
             CREATE INDEX IF NOT EXISTS ix_fh_ref ON file_hashes(ref);
+            CREATE TABLE IF NOT EXISTS hash_cache(
+                path TEXT PRIMARY KEY,
+                size INTEGER NOT NULL,
+                mtime INTEGER NOT NULL,
+                hash TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS audit(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 at TEXT NOT NULL,
@@ -363,6 +368,54 @@ public sealed class ArchiveDb
             }
         }
         return result;
+    }
+
+    // ---------------------------------------------------------------- ذاكرة البصمات (حتى ما نعيد الحساب كل مرة)
+    /// <summary>البصمات المحفوظة لهاي المسارات، إذا الملف ما تغير (نفس الحجم والوقت).</summary>
+    public Dictionary<string, string> CachedHashes(IEnumerable<(string Path, long Size, long MTime)> files)
+    {
+        var want = files.ToDictionary(f => f.Path.ToLowerInvariant(), f => f, StringComparer.Ordinal);
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var c = Open();
+        foreach (var chunk in want.Keys.Chunk(400))
+        {
+            using var cmd = c.CreateCommand();
+            var names = chunk.Select((p, i) => { cmd.Parameters.AddWithValue($"$p{i}", p); return $"$p{i}"; }).ToList();
+            cmd.CommandText = $"SELECT path, size, mtime, hash FROM hash_cache WHERE path IN ({string.Join(",", names)})";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var f = want[r.GetString(0)];
+                if (r.GetInt64(1) == f.Size && r.GetInt64(2) == f.MTime) result[f.Path] = r.GetString(3);
+            }
+        }
+        return result;
+    }
+
+    public void CacheHashes(IEnumerable<(string Path, long Size, long MTime, string Hash)> items)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        foreach (var (path, size, mtime, hash) in items)
+            Exec(c, "INSERT OR REPLACE INTO hash_cache(path,size,mtime,hash) VALUES($p,$s,$m,$h)", tx,
+                ("$p", path.ToLowerInvariant()), ("$s", size), ("$m", mtime), ("$h", hash));
+        tx.Commit();
+    }
+
+    /// <summary>عدة وثائق مع حقولها (لعرض بيانات الكتب المؤرشفة بقائمة الاستيراد).</summary>
+    public Dictionary<long, ArchivedDocument> GetMany(IEnumerable<long> ids)
+    {
+        var docs = new List<ArchivedDocument>();
+        using var c = Open();
+        foreach (var chunk in ids.Distinct().Chunk(500))
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = $"SELECT id, cabinet, stored_at, stored_by, file_path, pages FROM documents WHERE id IN ({string.Join(",", chunk)})";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) docs.Add(ReadDoc(r));
+        }
+        LoadFields(c, docs);
+        return docs.ToDictionary(d => d.Id);
     }
 
     /// <summary>وثائق مؤرشفة قبل ميزة البصمات (حتى نحسب بصماتها مرة وحدة).</summary>
