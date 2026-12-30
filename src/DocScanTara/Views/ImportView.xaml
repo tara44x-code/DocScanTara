@@ -25,18 +25,8 @@
                     <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
-                           Text="حدد الكتب بالضغط المستمر بالماوس والسحب، أو Ctrl للتحديد المتفرق، أو Shift للتحديد المتتالي، أو Ctrl+A للكل. بعدها أرسلها للصادر أو الوارد."/>
+                           Text="١) حدد الكتب: اسحب بالماوس على الفراغ بين الكتب، أو Ctrl للتحديد المتفرق، أو Shift للمتتالي، أو Ctrl+A للكل.   ٢) اسحب الكتب المحددة وافلتها على مربع الوارد أو الصادر (أو اضغط على المربع، أو كليك يمين)."/>
             </StackPanel>
-        </Border>
-
-        <!-- أزرار الإرسال -->
-        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}">
-            <DockPanel>
-                <TextBlock x:Name="StatusText" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"/>
-                <CheckBox x:Name="MergeBox" DockPanel.Dock="Left" Content="دمج المحدد بكتاب واحد (صفحات)"/>
-                <CheckBox x:Name="MoveBox" DockPanel.Dock="Left" Content="نقل الملفات (حذف الأصل بعد الإرسال)"/>
-                <WrapPanel x:Name="SendButtons" HorizontalAlignment="Right"/>
-            </DockPanel>
         </Border>
 
         <Grid>
@@ -45,12 +35,26 @@
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="420"/>
             </Grid.ColumnDefinitions>
-            <ListBox x:Name="FilesList" Grid.Column="0" SelectionMode="Extended"
-                     ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     SelectionChanged="FilesList_SelectionChanged" Background="Transparent"/>
+            <DockPanel Grid.Column="0">
+                <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="8,6" FontWeight="SemiBold"/>
+                <ListBox x:Name="FilesList" SelectionMode="Extended"
+                         ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="FilesList_SelectionChanged" Background="Transparent"
+                         PreviewMouseLeftButtonDown="FilesList_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="FilesList_PreviewMouseMove"
+                         PreviewMouseLeftButtonUp="FilesList_PreviewMouseLeftButtonUp"/>
+            </DockPanel>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
-            <v:PageViewer x:Name="Preview" Grid.Column="2"/>
+            <DockPanel Grid.Column="2">
+                <!-- مربعات الإفلات: الوارد / الصادر -->
+                <UniformGrid x:Name="DropTargets" DockPanel.Dock="Top" Rows="1" Margin="0,0,0,8"/>
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <CheckBox x:Name="MergeBox" Content="دمج المحدد بكتاب واحد (صفحات)"/>
+                    <CheckBox x:Name="MoveBox" Content="نقل الملفات (حذف الأصل)"/>
+                </WrapPanel>
+                <v:PageViewer x:Name="Preview"/>
+            </DockPanel>
         </Grid>
     </DockPanel>
 </UserControl>

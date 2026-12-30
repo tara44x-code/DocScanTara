@@ -5,6 +5,7 @@ using DocScanTara.Archive;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using DocScanTara.Core;
 using DocScanTara.DocuWare;
 using Microsoft.Win32;
@@ -41,13 +42,8 @@ public partial class ImportView : UserControl, IPage
         FolderBox.Text = AppServices.Settings.LastImportFolder;
         MoveBox.IsChecked = AppServices.Settings.MoveImportedFiles;
 
-        SendButtons.Children.Clear();
-        foreach (var cab in AppServices.Cabinets)
-        {
-            var b = new Button { Content = $"إرسال المحدد إلى {cab.Name}  ⟵", Tag = cab, Style = (Style)FindResource("PrimaryButton") };
-            b.Click += Send_Click;
-            SendButtons.Children.Add(b);
-        }
+        BuildDropTargets();
+        BuildContextMenu();
         UpdateStatus();
     }
 
@@ -186,9 +182,8 @@ public partial class ImportView : UserControl, IPage
     }
 
     // ------------------------------------------------------------------ الإرسال
-    async void Send_Click(object sender, RoutedEventArgs e)
+    async Task SendSelectedAsync(CabinetDefinition cab)
     {
-        if (((Button)sender).Tag is not CabinetDefinition cab) return;
         // نحافظ على ترتيب العرض مو ترتيب الضغط
         var selected = _items.Where(i => FilesList.SelectedItems.Contains(i)).ToList();
         if (selected.Count == 0)
@@ -221,5 +216,144 @@ public partial class ImportView : UserControl, IPage
         UpdateStatus();
 
         Workflow.AskAndOpenStore(cab, docs, errors);
+    }
+
+    // ------------------------------------------------------------------ مربعات الوارد / الصادر
+    static readonly string[] TileGlyphs = { "\uE896", "\uE898" }; // سهم داخل / سهم خارج
+
+    void BuildDropTargets()
+    {
+        DropTargets.Children.Clear();
+        int i = 0;
+        foreach (var cab in AppServices.Cabinets)
+        {
+            var glyph = new TextBlock
+            {
+                Text = TileGlyphs[i++ % TileGlyphs.Length],
+                Style = (Style)FindResource("Glyph"),
+                FontSize = 26,
+                Foreground = (Brush)FindResource("Primary"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            var title = new TextBlock { Text = cab.Name, FontSize = 18, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+            var hint = new TextBlock { Text = "اسحب الكتب هنا\nأو اضغط لإرسال المحدد", Style = (Style)FindResource("Hint"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(glyph);
+            panel.Children.Add(title);
+            panel.Children.Add(hint);
+
+            var tile = new Border
+            {
+                Tag = cab,
+                Child = panel,
+                AllowDrop = true,
+                Cursor = Cursors.Hand,
+                MinHeight = 120,
+                Margin = new Thickness(4),
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(2),
+                BorderBrush = (Brush)FindResource("BorderStrong"),
+                Background = (Brush)FindResource("Surface"),
+                ToolTip = $"إرسال الكتب المحددة إلى {cab.Name}",
+            };
+            tile.MouseEnter += (_, _) => Highlight(tile, true);
+            tile.MouseLeave += (_, _) => Highlight(tile, false);
+            tile.MouseLeftButtonUp += async (_, _) => await SendSelectedAsync(cab);
+            tile.DragEnter += (_, e) => { e.Effects = AcceptsDrop(e) ? DragDropEffects.Move : DragDropEffects.None; Highlight(tile, true); e.Handled = true; };
+            tile.DragOver += (_, e) => { e.Effects = AcceptsDrop(e) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
+            tile.DragLeave += (_, _) => Highlight(tile, false);
+            tile.Drop += async (_, e) =>
+            {
+                Highlight(tile, false);
+                if (e.Data.GetDataPresent(DragFormat)) await SendSelectedAsync(cab);
+                else if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await SendExternalAsync(cab, files);
+            };
+            DropTargets.Children.Add(tile);
+        }
+    }
+
+    void Highlight(Border tile, bool on)
+    {
+        tile.BorderBrush = (Brush)FindResource(on ? "Primary" : "BorderStrong");
+        tile.Background = (Brush)FindResource(on ? "AccentSoft" : "Surface");
+    }
+
+    const string DragFormat = "DocScanTaraItems";
+
+    static bool AcceptsDrop(DragEventArgs e) =>
+        e.Data.GetDataPresent(DragFormat) || e.Data.GetDataPresent(DataFormats.FileDrop);
+
+    /// <summary>ملفات مسحوبة من مستكشف ويندوز مباشرة على مربع الوارد أو الصادر.</summary>
+    async Task SendExternalAsync(CabinetDefinition cab, string[] files)
+    {
+        var list = files.Where(f => File.Exists(f) && DwBasket.SupportedExt.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
+        if (list.Count == 0) return;
+        var groups = MergeBox.IsChecked == true ? new List<List<string>> { list } : list.Select(f => new List<string> { f }).ToList();
+        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false);
+        Workflow.AskAndOpenStore(cab, docs, errors);
+    }
+
+    // ------------------------------------------------------------------ السحب من القائمة
+    Point? _dragStart;
+    ListBoxItem? _pressedSelected;
+
+    void FilesList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = null;
+        _pressedSelected = null;
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        if (ItemsControl.ContainerFromElement(FilesList, e.OriginalSource as DependencyObject) is not ListBoxItem item) return;
+        _dragStart = e.GetPosition(FilesList);
+        if (item.IsSelected)
+        {
+            // الضغط على كتاب محدد: لا نلغي باقي التحديد حتى نكدر نسحبهم كلهم
+            _pressedSelected = item;
+            e.Handled = true;
+        }
+    }
+
+    void FilesList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragStart is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+        var d = e.GetPosition(FilesList) - start;
+        if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance * 2 &&
+            Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance * 2) return;
+        if (_pressedSelected == null) return; // السحب من كتاب غير محدد = تحديد بالماوس (السلوك العادي)
+        _dragStart = null;
+        _pressedSelected = null;
+        if (FilesList.SelectedItems.Count == 0) return;
+        DragDrop.DoDragDrop(FilesList, new DataObject(DragFormat, FilesList.SelectedItems.Count), DragDropEffects.Move);
+    }
+
+    void FilesList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        // ضغطة بدون سحب على كتاب محدد = نحدده وحده
+        if (_pressedSelected != null)
+        {
+            FilesList.SelectedItems.Clear();
+            _pressedSelected.IsSelected = true;
+        }
+        _dragStart = null;
+        _pressedSelected = null;
+    }
+
+    // ------------------------------------------------------------------ كليك يمين
+    void BuildContextMenu()
+    {
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        foreach (var cab in AppServices.Cabinets)
+        {
+            var mi = new MenuItem { Header = $"إرسال المحدد إلى {cab.Name}", FontWeight = FontWeights.SemiBold };
+            mi.Click += async (_, _) => await SendSelectedAsync(cab);
+            menu.Items.Add(mi);
+        }
+        menu.Items.Add(new Separator());
+        var all = new MenuItem { Header = "تحديد الكل  (Ctrl+A)" };
+        all.Click += (_, _) => FilesList.SelectAll();
+        menu.Items.Add(all);
+        var none = new MenuItem { Header = "إلغاء التحديد" };
+        none.Click += (_, _) => FilesList.UnselectAll();
+        menu.Items.Add(none);
+        FilesList.ContextMenu = menu;
     }
 }
