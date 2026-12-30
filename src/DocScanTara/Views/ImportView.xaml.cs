@@ -52,6 +52,8 @@ public partial class ImportView : UserControl, IPage
         BuildTree();
         BuildDropTargets();
         BuildContextMenu();
+        BuildKindFilters();
+        BuildTreeMenu();
         var last = AppServices.Settings.LastImportFolder;
         if (Directory.Exists(last)) FolderBox.Text = last;
         UpdateStatus();
@@ -508,6 +510,7 @@ public partial class ImportView : UserControl, IPage
         var info = parts.Select(p => p.Info).FirstOrDefault(i => i.Length > 0) ?? "";
         book.Info = $"كتاب + {parts.Count - 1} مرفقات" + (info.Length > 0 ? "  •  " + info : "");
         book.SearchKey = string.Join(" ", parts.Select(p => p.SearchKey));
+        book.CabinetId = parts.Select(p => p.CabinetId).FirstOrDefault(c => c != null);
         return book;
     }
 
@@ -535,7 +538,8 @@ public partial class ImportView : UserControl, IPage
                 .Take(4)
                 .Select(f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(doc[f.Key]) : doc[f.Key]));
         }
-        it.SearchKey = ArabicText.Normalize($"{it.Title} {it.Folder} {it.Info}");
+        it.CabinetId = GuessCabinet(it);
+        it.SearchKey = ArabicText.Normalize($"{it.Title} {it.Folder} {it.Info} {it.KindText}");
     }
 
     /// <summary>بعد الإرسال أو الحفظ: نعيد فحص حالة الكتب المحددة حتى تنتقل للتبويب الصح.</summary>
@@ -559,10 +563,102 @@ public partial class ImportView : UserControl, IPage
     bool PassesFilter(ThumbItem t)
     {
         if (_search.Length > 0 && !t.SearchKey.Contains(_search)) return false;
+        if (_hiddenKinds.Contains(t.CabinetId ?? "")) return false;
         if (TabAll?.IsChecked == true) return true;
         if (TabArchived?.IsChecked == true) return t.Status.State is FileState.Archived or FileState.DocuWareArchived;
         if (TabBasket?.IsChecked == true) return t.Status.State == FileState.InBasket;
         return t.Status.State == FileState.New;
+    }
+
+    // ------------------------------------------------------------------ وارد أو صادر
+    readonly HashSet<string> _hiddenKinds = new();
+    readonly List<(string Key, CheckBox Box)> _kindBoxes = new();
+
+    /// <summary>
+    /// الكتاب وارد لو صادر:
+    /// ١) إذا مؤرشف ببرنامجنا: خزانته. ٢) إذا مجلده محدد يدوياً (كليك يمين بالشجرة). ٣) من اسم المجلد
+    /// (أقرب مجلد اسمه بيه "وارد" أو "صادر"). وإلا "غير محدد".
+    /// </summary>
+    static string? GuessCabinet(ThumbItem it)
+    {
+        if (it.Status is { State: FileState.Archived or FileState.InBasket, CabinetId: { } id }) return id;
+        var dir = Path.GetDirectoryName(it.FilePath) ?? "";
+
+        string? best = null;
+        int bestLen = -1;
+        foreach (var (path, cab) in AppServices.Settings.FolderCabinets)
+        {
+            var p = path.TrimEnd('\\') + "\\";
+            if ((dir + "\\").StartsWith(p, StringComparison.OrdinalIgnoreCase) && p.Length > bestLen) { best = cab; bestLen = p.Length; }
+        }
+        if (best != null) return best;
+
+        // من الأعمق للأعلى: أول مجلد اسمه بيه اسم خزانة
+        var keys = AppServices.Cabinets.Select(c => (c.Id, Key: StripAl(ArabicText.Normalize(c.Name)))).Where(k => k.Key.Length > 1).ToList();
+        for (var d = dir; !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+        {
+            var name = ArabicText.Normalize(Path.GetFileName(d));
+            var hits = keys.Where(k => name.Contains(k.Key)).ToList();
+            if (hits.Count == 1) return hits[0].Id;
+        }
+        return null;
+    }
+
+    static string StripAl(string s) => s.StartsWith("ال") ? s[2..] : s;
+
+    void BuildKindFilters()
+    {
+        KindPanel.Children.Clear();
+        _kindBoxes.Clear();
+        foreach (var key in AppServices.Cabinets.Select(c => c.Id).Append(""))
+        {
+            var box = new CheckBox { IsChecked = true, Tag = key, Margin = new Thickness(0, 2, 14, 2), FontWeight = FontWeights.SemiBold };
+            box.Click += (_, _) =>
+            {
+                if (box.IsChecked == true) _hiddenKinds.Remove(key); else _hiddenKinds.Add(key);
+                FilesList.UnselectAll();
+                _view.Refresh();
+                UpdateStatus();
+                LoadVisibleThumbs();
+            };
+            KindPanel.Children.Add(box);
+            _kindBoxes.Add((key, box));
+        }
+    }
+
+    /// <summary>كليك يمين على مجلد بالشجرة: "هذا المجلد وارد / صادر".</summary>
+    void BuildTreeMenu()
+    {
+        TreeViewItem? target = null;
+        FolderTree.PreviewMouseRightButtonDown += (_, e) =>
+        {
+            var d = e.OriginalSource as DependencyObject;
+            while (d != null && d is not TreeViewItem) d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+            target = d as TreeViewItem;
+        };
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        foreach (var cab in AppServices.Cabinets)
+        {
+            var mi = new MenuItem { Header = $"هذا المجلد: {cab.Name}", FontWeight = FontWeights.SemiBold };
+            mi.Click += (_, _) => SetFolderKind(target, cab.Id);
+            menu.Items.Add(mi);
+        }
+        var clear = new MenuItem { Header = "إلغاء التحديد (يتعرف من الاسم)" };
+        clear.Click += (_, _) => SetFolderKind(target, null);
+        menu.Items.Add(clear);
+        FolderTree.ContextMenu = menu;
+    }
+
+    void SetFolderKind(TreeViewItem? node, string? cabinetId)
+    {
+        if (node?.Tag is not string path) return;
+        var map = AppServices.Settings.FolderCabinets;
+        if (cabinetId == null) map.Remove(path); else map[path] = cabinetId;
+        AppServices.Settings.Save();
+        foreach (var f in _files) f.CabinetId = GuessCabinet(f);
+        RebuildGroups();
+        var name = cabinetId == null ? "يتعرف من الاسم" : AppServices.Cabinets.First(c => c.Id == cabinetId).Name;
+        StatusText.Text = $"المجلد {Path.GetFileName(path.TrimEnd('\\'))}: {name}";
     }
 
     void Tab_Checked(object sender, RoutedEventArgs e)
@@ -668,6 +764,11 @@ public partial class ImportView : UserControl, IPage
         TabArchived.Content = $"مؤرشفة ({archived:N0})";
         TabBasket.Content = $"بالسلة ({basket:N0})";
         TabAll.Content = $"الكل ({_items.Count:N0})";
+        foreach (var (key, box) in _kindBoxes)
+        {
+            int n = _items.Count(i => (i.CabinetId ?? "") == key);
+            box.Content = $"{(key.Length == 0 ? "غير محدد" : AppServices.Cabinets.FirstOrDefault(c => c.Id == key)?.Name ?? key)} ({n:N0})";
+        }
         int shown = _view?.Cast<object>().Count() ?? 0;
         EmptyPanel.Visibility = shown == 0 && _pending == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_items.Count > 0 && shown == 0 && _pending == 0)

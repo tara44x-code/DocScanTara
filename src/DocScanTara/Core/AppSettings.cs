@@ -18,6 +18,8 @@ public sealed class AppSettings
     public double StoreFieldsWidth { get; set; } = 360;
     public int ImportGroupMode { get; set; }
     public bool DarkTheme { get; set; }
+    /// <summary>مجلدات حددها المستخدم: المسار ← الخزانة (وارد أو صادر).</summary>
+    public Dictionary<string, string> FolderCabinets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int LastProfileIndex { get; set; }
     public List<ScanProfile> Profiles { get; set; } = new()
     {

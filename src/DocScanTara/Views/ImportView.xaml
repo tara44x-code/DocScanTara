@@ -38,6 +38,8 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{StaticResource Primary}" FontWeight="Bold"/>
+                        <Run Text=" "/>
                         <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{Binding StatusBrush, Mode=OneWay}" FontWeight="SemiBold"/>
                         <Run Text="  "/>
                         <Run Text="{Binding Info, Mode=OneWay}"/>
@@ -159,6 +161,13 @@
                             <RadioButton x:Name="TabAll" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="الكل"/>
                         </WrapPanel>
                     </Border>
+                </DockPanel>
+
+                <!-- إظهار/إخفاء: وارد، صادر، غير محدد -->
+                <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
+                    <TextBlock DockPanel.Dock="Left" Text="إظهار:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <WrapPanel x:Name="KindPanel"
+                               ToolTip="البرنامج يعرف الوارد من الصادر من اسم المجلد. إذا مجلد ما انعرف: كليك يمين عليه بالشجرة وحدد وارد لو صادر"/>
                 </DockPanel>
 
                 <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="8,6" FontWeight="SemiBold"/>

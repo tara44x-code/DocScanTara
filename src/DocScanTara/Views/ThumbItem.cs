@@ -32,6 +32,21 @@ public sealed class ThumbItem : INotifyPropertyChanged
     public List<ThumbItem> Parts { get; set; } = new();
     public IReadOnlyList<string> Files => Parts.Count == 0 ? new[] { FilePath } : Parts.Select(p => p.FilePath).ToList();
 
+    string? _cabinetId;
+    /// <summary>الخزانة اللي ينتمي إلها الكتاب (وارد أو صادر)، حسب أرشفته أو اسم مجلده.</summary>
+    public string? CabinetId
+    {
+        get => _cabinetId;
+        set
+        {
+            _cabinetId = value;
+            foreach (var n in new[] { nameof(CabinetId), nameof(KindText), nameof(KindVisibility) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+        }
+    }
+    public string KindText => _cabinetId == null ? "" : CabName(_cabinetId);
+    public Visibility KindVisibility => _cabinetId == null ? Visibility.Collapsed : Visibility.Visible;
+
     /// <summary>نص البحث (موحّد): اسم الملف + المجلد + بيانات الكتاب.</summary>
     public string SearchKey { get; set; } = "";
     public Visibility PdfBadge => ImageTools.IsPdf(FilePath) ? Visibility.Visible : Visibility.Collapsed;
