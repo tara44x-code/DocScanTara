@@ -3,10 +3,21 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:DocScanTara.Views"
         Title="عرض الكتاب" Height="800" Width="1250" WindowStartupLocation="CenterOwner" WindowState="Maximized"
-        FlowDirection="RightToLeft" Icon="/Assets/app.ico" Foreground="{StaticResource TextMain}" FontFamily="Segoe UI, Tahoma" FontSize="14" Background="{StaticResource Back}">
+        FlowDirection="RightToLeft" Icon="/Assets/app.ico" Foreground="{StaticResource TextMain}" FontFamily="Segoe UI, Tahoma" FontSize="13" Background="{StaticResource Back}">
+    <Window.Resources>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="6,2"/>
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="2"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="430"/>
+            <ColumnDefinition Width="360" MinWidth="260"/>
             <ColumnDefinition Width="5"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
@@ -30,7 +41,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <Grid x:Name="FieldsGrid" Margin="12">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" MinWidth="140"/>
+                        <ColumnDefinition Width="Auto" MaxWidth="150"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                 </Grid>

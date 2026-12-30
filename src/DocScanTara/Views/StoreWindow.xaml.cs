@@ -41,6 +41,7 @@ public partial class StoreWindow : Window
         DeleteFromBasketBox.IsChecked = s.DeleteFromBasket;
         IncrementBox.IsChecked = s.IncrementAutomatically;
 
+        FieldsColumn.Width = new GridLength(Math.Clamp(s.StoreFieldsWidth, 260, 700));
         BuildFields();
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -71,8 +72,9 @@ public partial class StoreWindow : Window
             {
                 Text = f.Label + (f.Required ? " *" : ""),
                 VerticalAlignment = f.Type == FieldType.Memo ? VerticalAlignment.Top : VerticalAlignment.Center,
-                Margin = new Thickness(0, 8, 10, 0),
+                Margin = new Thickness(0, 7, 8, 0),
                 FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
             };
             Grid.SetRow(label, row);
             FieldsGrid.Children.Add(label);
@@ -84,10 +86,16 @@ public partial class StoreWindow : Window
                 {
                     AcceptsReturn = true,
                     TextWrapping = TextWrapping.Wrap,
-                    Height = 100,
+                    Height = 64,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     VerticalContentAlignment = VerticalAlignment.Top,
                 };
+            }
+            else if (f.IsMulti)
+            {
+                // أكثر من قيمة: كل الاقتراحات مفرّدة (الاسم وحده، المرفق وحده)
+                var single = db.Suggestions(_cab.Id, f.Key).SelectMany(v => FieldDefinition.SplitMulti(v)).Distinct().ToList();
+                editor = new MultiValueBox(single);
             }
             else if (f.Suggest)
             {
@@ -114,8 +122,8 @@ public partial class StoreWindow : Window
                 }
                 editor = tb;
             }
-            editor.Margin = new Thickness(0, 6, 0, 0);
-            editor.MinHeight = 32;
+            editor.Margin = new Thickness(0, 4, 0, 0);
+            editor.MinHeight = 28;
             Grid.SetRow(editor, row);
             Grid.SetColumn(editor, 1);
             FieldsGrid.Children.Add(editor);
@@ -126,23 +134,36 @@ public partial class StoreWindow : Window
         }
     }
 
-    static string GetValue(Control c) => c switch
+    static string GetValue(Control c)
     {
-        TextBox t => t.Text,
-        ComboBox cb => cb.Text,
-        _ => "",
-    };
+        switch (c)
+        {
+            case TextBox t: return t.Text;
+            case ComboBox cb: return cb.Text;
+            case MultiValueBox mv:
+                if (mv.HasPending) mv.AddPending(); // اللي مكتوب وما انضاف، نضيفه
+                return mv.Value;
+            default: return "";
+        }
+    }
 
     static void SetValue(Control c, string v)
     {
         if (c is TextBox t) t.Text = v;
         else if (c is ComboBox cb) cb.Text = v;
+        else if (c is MultiValueBox mv) mv.Value = v;
+    }
+
+    static void FocusEditor(Control c)
+    {
+        if (c is MultiValueBox mv) mv.FocusInput();
+        else c.Focus();
     }
 
     void FocusFirst()
     {
         var first = _cab.Fields.FirstOrDefault();
-        if (first != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => _editors[first.Key].Focus()));
+        if (first != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => FocusEditor(_editors[first.Key])));
     }
 
     // ------------------------------------------------------------------ عرض الكتاب الحالي
@@ -162,10 +183,10 @@ public partial class StoreWindow : Window
         FocusFirst();
     }
 
+    /// <summary>خلصت الكتب: نسد الشاشة مباشرة بدون رسالة.</summary>
     void Finish()
     {
         Progress.Value = _docs.Count;
-        MessageBox.Show(this, $"تم حفظ {SavedCount} كتاب في {_cab.Name}.", "انتهى", MessageBoxButton.OK, MessageBoxImage.Information);
         Close();
     }
 
@@ -204,6 +225,7 @@ public partial class StoreWindow : Window
             var basket = _basket;
             await Task.Run(() => AppServices.Store.Store(cab, doc, values, deleteFromBasket, basket));
             SavedCount++;
+            SavedText.Text = $"✓ انحفظ {SavedCount} كتاب بهاي الجلسة";
 
             AddToSuggestions(values);
             PrepareNext(values);
@@ -252,7 +274,7 @@ public partial class StoreWindow : Window
     Dictionary<string, string>? Fail(Control editor, string msg)
     {
         MessageBox.Show(this, msg, "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-        editor.Focus();
+        FocusEditor(editor);
         return null;
     }
 
@@ -260,6 +282,12 @@ public partial class StoreWindow : Window
     {
         foreach (var f in _cab.Fields)
         {
+            if (_editors[f.Key] is MultiValueBox mv)
+            {
+                foreach (var one in FieldDefinition.SplitMulti(values[f.Key]))
+                    if (!mv.Suggestions.Contains(one)) mv.Suggestions.Insert(0, one);
+                continue;
+            }
             if (_editors[f.Key] is not ComboBox cb || cb.ItemsSource is not ObservableCollection<string> list) continue;
             var v = values[f.Key];
             if (v.Length > 0 && !list.Contains(v))
@@ -329,6 +357,14 @@ public partial class StoreWindow : Window
             e.Handled = true;
             return;
         }
+        if (key == Key.Enter && mods == ModifierKeys.None && _editors[field.Key] is MultiValueBox mvb && mvb.HasPending)
+        {
+            // Enter بحقل متعدد: يضيف القيمة ويبقى بنفس الحقل حتى تضيف غيرها
+            mvb.AddPending();
+            mvb.FocusInput();
+            e.Handled = true;
+            return;
+        }
         if (key == Key.Enter && mods == ModifierKeys.None && field.Type != FieldType.Memo)
         {
             if (_editors[field.Key] is ComboBox cb && cb.IsDropDownOpen) cb.IsDropDownOpen = false;
@@ -350,7 +386,7 @@ public partial class StoreWindow : Window
     void MoveNext(FieldDefinition field)
     {
         int i = _cab.Fields.IndexOf(field);
-        if (i >= 0 && i < _cab.Fields.Count - 1) _editors[_cab.Fields[i + 1].Key].Focus();
+        if (i >= 0 && i < _cab.Fields.Count - 1) FocusEditor(_editors[_cab.Fields[i + 1].Key]);
         else SaveButton.Focus();
     }
 
@@ -371,6 +407,7 @@ public partial class StoreWindow : Window
         s.KeepEntries = KeepEntriesBox.IsChecked == true;
         s.DeleteFromBasket = DeleteFromBasketBox.IsChecked == true;
         s.IncrementAutomatically = IncrementBox.IsChecked == true;
+        s.StoreFieldsWidth = FieldsColumn.ActualWidth;
         s.Save();
     }
 }

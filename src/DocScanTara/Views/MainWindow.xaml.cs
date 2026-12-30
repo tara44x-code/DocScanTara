@@ -1,12 +1,20 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace DocScanTara.Views;
 
+/// <summary>
+/// النافذة الرئيسية. القائمة الجانبية مثل DocuWare: الخزائن (الأرشيف) والسلال (بانتظار الحفظ) لكل خزانة.
+/// </summary>
 public partial class MainWindow : Window
 {
     public static MainWindow? Instance { get; private set; }
     readonly UIElement[] _pages;
+    readonly Dictionary<string, (Border Badge, TextBlock Text)> _badges = new();
+
+    public enum Page { Home, Import, Scan, Basket, Search, Settings }
+    sealed record NavTarget(Page Page, string? CabinetId);
 
     public MainWindow()
     {
@@ -17,32 +25,110 @@ public partial class MainWindow : Window
         VersionText.Text = $"الإصدار {v?.ToString(3)}";
         UserText.Text = Environment.UserName;
 
-        AppServices.BasketsChanged += () => Dispatcher.BeginInvoke(new Action(UpdateBadge));
-        Loaded += (_, _) => UpdateBadge();
+        BuildNav();
+        AppServices.BasketsChanged += () => Dispatcher.BeginInvoke(new Action(UpdateBadges));
+        Loaded += (_, _) => UpdateBadges();
     }
 
-    public enum Page { Home, Import, Scan, Basket, Search, Settings }
+    // ------------------------------------------------------------------ القائمة الجانبية
+    void BuildNav()
+    {
+        Nav.Items.Clear();
+        AddItem("\uE80F", "الرئيسية", new(Page.Home, null));
 
-    public void GoTo(Page p) => Nav.SelectedIndex = (int)p;
+        AddHeader("الخزائن — الأرشيف");
+        foreach (var cab in AppServices.Cabinets)
+            AddItem("\uE8F1", cab.Name, new(Page.Search, cab.Id));
+
+        AddHeader("السلال — بانتظار الحفظ");
+        foreach (var cab in AppServices.Cabinets)
+            AddItem("\uE896", $"سلة {cab.Name}", new(Page.Basket, cab.Id), badgeFor: cab.Id);
+
+        AddHeader("أدوات");
+        AddItem("\uE838", "استيراد من مجلد", new(Page.Import, null));
+        AddItem("\uE749", "المسح الضوئي", new(Page.Scan, null));
+        AddItem("\uE721", "بحث بكل الخزائن", new(Page.Search, "*"));
+        AddItem("\uE713", "الإعدادات", new(Page.Settings, null));
+
+        Nav.SelectedIndex = 0;
+    }
+
+    void AddHeader(string text) => Nav.Items.Add(new TabItem
+    {
+        Style = (Style)FindResource("NavHeader"),
+        Header = new TextBlock
+        {
+            Text = text,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("Muted"),
+        },
+    });
+
+    void AddItem(string glyph, string text, NavTarget target, string? badgeFor = null)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = glyph, Style = (Style)FindResource("Glyph"), Margin = new Thickness(0, 0, 12, 0) });
+        sp.Children.Add(new TextBlock { Text = text });
+        if (badgeFor != null)
+        {
+            var t = new TextBlock { Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var b = new Border
+            {
+                Background = (Brush)FindResource("Danger"),
+                CornerRadius = new CornerRadius(9),
+                MinWidth = 20,
+                Height = 18,
+                Padding = new Thickness(6, 0, 6, 0),
+                Margin = new Thickness(10, 0, 0, 0),
+                Visibility = Visibility.Collapsed,
+                Child = t,
+            };
+            sp.Children.Add(b);
+            _badges[badgeFor] = (b, t);
+        }
+        Nav.Items.Add(new TabItem { Style = (Style)FindResource("NavTab"), Header = sp, Tag = target });
+    }
+
+    public void GoTo(Page p)
+    {
+        foreach (var o in Nav.Items)
+            if (o is TabItem { Tag: NavTarget t } ti && t.Page == p && t.CabinetId is null or "*")
+            {
+                Nav.SelectedItem = ti;
+                return;
+            }
+        foreach (var o in Nav.Items)
+            if (o is TabItem { Tag: NavTarget t } ti && t.Page == p)
+            {
+                Nav.SelectedItem = ti;
+                return;
+            }
+    }
 
     void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_pages == null || e.OriginalSource != Nav) return;
+        if (Nav.SelectedItem is not TabItem { Tag: NavTarget t }) return;
         for (int i = 0; i < _pages.Length; i++)
-            _pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
-        if (_pages[Nav.SelectedIndex] is IPage page) page.OnShown();
+            _pages[i].Visibility = i == (int)t.Page ? Visibility.Visible : Visibility.Collapsed;
+
+        if (t.Page == Page.Search) SearchPage.SelectCabinet(t.CabinetId);
+        if (t.Page == Page.Basket) BasketPage.SelectCabinet(t.CabinetId);
+        if (_pages[(int)t.Page] is IPage page) page.OnShown();
     }
 
-    /// <summary>عدد الكتب بانتظار الحفظ بكل السلال (يظهر بجانب "السلال").</summary>
-    void UpdateBadge()
+    /// <summary>عدد الكتب بانتظار الحفظ بكل سلة (الرقم الأحمر).</summary>
+    void UpdateBadges()
     {
-        int n = 0;
         foreach (var c in AppServices.Cabinets)
         {
-            try { n += AppServices.BasketFor(c).List().Count; } catch { }
+            if (!_badges.TryGetValue(c.Id, out var b)) continue;
+            int n = 0;
+            try { n = AppServices.BasketFor(c).List().Count; } catch { }
+            b.Text.Text = n > 99 ? "99+" : n.ToString();
+            b.Badge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        BasketBadgeText.Text = n > 99 ? "99+" : n.ToString();
-        BasketBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
 

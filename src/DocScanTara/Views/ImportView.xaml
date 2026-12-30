@@ -2,6 +2,33 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="clr-namespace:DocScanTara.Views">
+    <UserControl.Resources>
+        <!-- تبويبات: غير مؤرشفة / مؤرشفة / بالسلة / الكل -->
+        <Style x:Key="SegTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="7" Padding="14,6" Background="Transparent" Margin="1,0">
+                            <ContentPresenter x:Name="Cp" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Primary}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" Text="استيراد من مجلد أو بارتشن" Style="{StaticResource Title}"/>
 
@@ -15,13 +42,6 @@
                     <Button DockPanel.Dock="Right" Content="تحميل الملفات" Style="{StaticResource PrimaryButton}" Click="Load_Click"/>
                     <Button DockPanel.Dock="Right" Content="استعراض..." Click="Browse_Click"/>
                     <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية"/>
-                    <ComboBox DockPanel.Dock="Right" x:Name="FilterBox" Width="170" SelectionChanged="Filter_SelectionChanged"
-                              ToolTip="البرنامج يتعرف على الملفات المؤرشفة سابقاً حتى لو تغير اسمها">
-                        <ComboBoxItem Content="كل الملفات" IsSelected="True"/>
-                        <ComboBoxItem Content="غير المؤرشفة فقط"/>
-                        <ComboBoxItem Content="المؤرشفة"/>
-                        <ComboBoxItem Content="اللي بالسلة"/>
-                    </ComboBox>
                     <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"/>
                 </DockPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
@@ -36,6 +56,16 @@
                 <ColumnDefinition Width="420"/>
             </Grid.ColumnDefinitions>
             <DockPanel Grid.Column="0">
+                <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                        CornerRadius="10" Padding="3" Margin="4,0,4,6" HorizontalAlignment="Left"
+                        ToolTip="البرنامج يعزل الكتب المؤرشفة سابقاً حتى لو تغير اسمها أو مكانها">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="TabNew" GroupName="St" Style="{StaticResource SegTab}" IsChecked="True" Checked="Tab_Checked" Content="غير مؤرشفة"/>
+                        <RadioButton x:Name="TabArchived" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="مؤرشفة"/>
+                        <RadioButton x:Name="TabBasket" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="بالسلة"/>
+                        <RadioButton x:Name="TabAll" GroupName="St" Style="{StaticResource SegTab}" Checked="Tab_Checked" Content="الكل"/>
+                    </StackPanel>
+                </Border>
                 <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="8,6" FontWeight="SemiBold"/>
                 <ListBox x:Name="FilesList" SelectionMode="Extended"
                          ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"

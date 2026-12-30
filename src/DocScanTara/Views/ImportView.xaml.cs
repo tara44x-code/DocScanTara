@@ -86,6 +86,7 @@ public partial class ImportView : UserControl, IPage
 
         _thumbCts?.Cancel();
         _items.Clear();
+        _pending = 0;
         Preview.Clear();
         StatusText.Text = "جاري القراءة...";
 
@@ -97,22 +98,23 @@ public partial class ImportView : UserControl, IPage
             .ToList();
 
         var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude));
-        foreach (var f in files)
+        var items = files.Select(f =>
         {
             var fi = new FileInfo(f);
-            _items.Add(new ThumbItem
+            return new ThumbItem
             {
                 FilePath = f,
                 Title = fi.Name,
                 SubTitle = $"{fi.LastWriteTime:yyyy/MM/dd}  •  {fi.Length / 1024:N0} KB",
-            });
-        }
+            };
+        }).ToList();
+        _pending = items.Count;
         UpdateStatus();
         _thumbCts = new CancellationTokenSource();
-        var ct = _thumbCts.Token;
-        _ = CheckStatusesAsync(_items.ToList(), ct);
-        await ThumbItem.LoadThumbsAsync(_items, ct);
+        await CheckStatusesAsync(items, _thumbCts.Token);
     }
+
+    int _pending; // ملفات بعدها ما انفحصت
 
     // ------------------------------------------------------------------ هل الملف مؤرشف؟
     /// <summary>يحسب بصمة كل ملف ويقارنها بالأرشيف والسلال.</summary>
@@ -127,25 +129,36 @@ public partial class ImportView : UserControl, IPage
                 return AppServices.Store.StatusOf(batch.Where(b => b.Hash != null).Select(b => b.Hash!));
             });
             if (ct.IsCancellationRequested) return;
+            // نضيف الكتاب للقائمة بعد ما نعرف حالته، حتى المؤرشف ما يطلع بتبويب "غير مؤرشفة" ولا لحظة
             foreach (var it in batch)
+            {
                 it.Status = it.Hash != null && results.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
-            if (FilterBox.SelectedIndex > 0) _view.Refresh();
+                _items.Add(it);
+            }
+            _pending -= batch.Length;
             UpdateStatus();
+            _ = ThumbItem.LoadThumbsAsync(batch.Where(PassesFilter), ct);
         }
     }
 
-    bool PassesFilter(ThumbItem t) => FilterBox.SelectedIndex switch
+    bool PassesFilter(ThumbItem t)
     {
-        1 => t.Status.State == FileState.New,
-        2 => t.Status.State == FileState.Archived,
-        3 => t.Status.State == FileState.InBasket,
-        _ => true,
-    };
+        if (TabAll?.IsChecked == true) return true;
+        if (TabArchived?.IsChecked == true) return t.Status.State == FileState.Archived;
+        if (TabBasket?.IsChecked == true) return t.Status.State == FileState.InBasket;
+        return t.Status.State == FileState.New;
+    }
 
-    void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        _view?.Refresh();
+        if (_view == null || FilesList == null) return;
+        FilesList.UnselectAll();
+        _view.Refresh();
+        Preview.Clear();
         UpdateStatus();
+        // الصور المصغرة للي صاروا ظاهرين
+        if (_thumbCts != null)
+            _ = ThumbItem.LoadThumbsAsync(_items.Where(i => i.Thumb == null && PassesFilter(i)), _thumbCts.Token);
     }
 
     static List<string> EnumerateFiles(string folder, bool recursive, List<string> exclude)
@@ -175,10 +188,15 @@ public partial class ImportView : UserControl, IPage
 
     void UpdateStatus()
     {
-        if (StatusText == null || FilesList == null) return;
+        if (StatusText == null || FilesList == null || TabAll == null) return;
         int archived = _items.Count(i => i.Status.State == FileState.Archived);
         int fresh = _items.Count(i => i.Status.State == FileState.New);
-        StatusText.Text = $"الملفات: {_items.Count}   •   غير مؤرشفة: {fresh}   •   مؤرشفة: {archived}   •   المحدد: {FilesList.SelectedItems.Count}";
+        int basket = _items.Count(i => i.Status.State == FileState.InBasket);
+        TabNew.Content = $"غير مؤرشفة ({fresh})";
+        TabArchived.Content = $"مؤرشفة ({archived})";
+        TabBasket.Content = $"بالسلة ({basket})";
+        TabAll.Content = $"الكل ({_items.Count})";
+        StatusText.Text = (_pending > 0 ? $"جاري فحص الملفات... باقي {_pending}   •   " : "") + $"المحدد: {FilesList.SelectedItems.Count}";
     }
 
     // ------------------------------------------------------------------ الإرسال

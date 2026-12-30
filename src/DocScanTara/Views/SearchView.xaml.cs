@@ -58,6 +58,15 @@ public partial class SearchView : UserControl, IPage
         CabinetBox.SelectedIndex = 0;
     }
 
+    /// <summary>من القائمة الجانبية: اختيار خزانة معينة أو "*" للكل.</summary>
+    public void SelectCabinet(string? id)
+    {
+        Init();
+        if (id == null || CabinetBox.ItemsSource is not IEnumerable<CabinetDefinition> items) return;
+        var target = items.FirstOrDefault(c => c.Id == id);
+        if (target != null && !ReferenceEquals(CabinetBox.SelectedItem, target)) CabinetBox.SelectedItem = target;
+    }
+
     CabinetDefinition? Cab => CabinetBox.SelectedItem as CabinetDefinition;
     bool IsAll => Cab?.Id == AllId;
     static string CabName(string id) => AppServices.Cabinets.FirstOrDefault(c => c.Id == id)?.Name ?? id;

@@ -17,6 +17,16 @@ public sealed class FieldDefinition
     public bool DuplicateKey { get; set; }
     /// <summary>يزداد تلقائياً عند تفعيل "الترقيم التلقائي".</summary>
     public bool AutoIncrement { get; set; }
+    /// <summary>يقبل أكثر من قيمة (مثل الأسماء والمرفقات) — مثل زر &gt;&gt; بـ DocuWare.</summary>
+    public bool? Multi { get; set; }
+
+    [JsonIgnore] public bool IsMulti => Multi == true;
+
+    /// <summary>فاصل القيم المتعددة عند التخزين.</summary>
+    public const string MultiSeparator = " ؛ ";
+
+    public static List<string> SplitMulti(string? v) =>
+        (v ?? "").Split('؛', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 }
 
 /// <summary>خزانة (مثل الوارد أو الصادر).</summary>

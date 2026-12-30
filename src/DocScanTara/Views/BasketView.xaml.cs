@@ -37,6 +37,14 @@ public partial class BasketView : UserControl, IPage
         CabinetBox.SelectedIndex = 0;
     }
 
+    /// <summary>من القائمة الجانبية: سلة خزانة معينة.</summary>
+    public void SelectCabinet(string? id)
+    {
+        Init();
+        var target = AppServices.Cabinets.FirstOrDefault(c => c.Id == id);
+        if (target != null && !ReferenceEquals(CabinetBox.SelectedItem, target)) CabinetBox.SelectedItem = target;
+    }
+
     CabinetDefinition? Cab => CabinetBox.SelectedItem as CabinetDefinition;
 
     void Cabinet_SelectionChanged(object sender, SelectionChangedEventArgs e) => Reload();

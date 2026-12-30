@@ -15,6 +15,7 @@ public sealed class AppSettings
     public bool MoveImportedFiles { get; set; }
     public string LastImportFolder { get; set; } = "";
     public string BackupFolder { get; set; } = "";
+    public double StoreFieldsWidth { get; set; } = 360;
     public int LastProfileIndex { get; set; }
     public List<ScanProfile> Profiles { get; set; } = new()
     {
@@ -78,6 +79,9 @@ public sealed class AppSettings
             File.Copy(src, CabinetsPath);
         }
         var file = JsonSerializer.Deserialize<CabinetsFile>(File.ReadAllText(CabinetsPath), Json) ?? new CabinetsFile();
+        // الملفات القديمة: الأسماء والمرفقات تصير متعددة القيم إذا ما محدد غير هيج
+        foreach (var f in file.Cabinets.SelectMany(c => c.Fields))
+            if (f.Multi == null && f.Key is "PERSON" or "ATTACHMENTS") f.Multi = true;
         return file.Cabinets;
     }
 

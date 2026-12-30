@@ -27,19 +27,20 @@ public partial class DocumentWindow : Window
         foreach (var f in cab.Fields)
         {
             FieldsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = f.Label, Margin = new Thickness(0, 8, 10, 0), FontWeight = FontWeights.SemiBold };
+            var label = new TextBlock { Text = f.Label, Margin = new Thickness(0, 7, 8, 0), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             Grid.SetRow(label, row);
             FieldsGrid.Children.Add(label);
 
             var value = _doc[f.Key];
             if (f.Type == FieldType.Date) value = ArabicText.DisplayFromStorage(value);
-            var tb = new TextBox { Text = value, Margin = new Thickness(0, 6, 0, 0), MinHeight = 32 };
+            var tb = new TextBox { Text = value, Margin = new Thickness(0, 4, 0, 0) };
+            if (f.IsMulti) tb.ToolTip = "أكثر من قيمة: افصل بينها بـ ؛";
             if (f.Type == FieldType.Date) DateBoxes.AutoFormat(tb);
             if (f.Type == FieldType.Memo)
             {
                 tb.AcceptsReturn = true;
                 tb.TextWrapping = TextWrapping.Wrap;
-                tb.Height = 100;
+                tb.Height = 64;
                 tb.VerticalContentAlignment = VerticalAlignment.Top;
             }
             Grid.SetRow(tb, row);
