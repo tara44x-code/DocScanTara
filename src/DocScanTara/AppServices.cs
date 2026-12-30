@@ -31,7 +31,16 @@ public static class AppServices
 
     public static void ReloadCabinets() => Cabinets = Settings.LoadCabinets();
 
-    public static DwBasket BasketFor(CabinetDefinition c) => new(Settings.BasketPathFor(c));
+    public static DwBasket BasketFor(CabinetDefinition c, bool old = false) => new(Settings.BasketPathFor(c, old));
+
+    /// <summary>اسم السلة للعرض: "الوارد" أو "الوارد القديم".</summary>
+    public static string BasketName(CabinetDefinition c, bool old) => old ? $"{c.Name} القديم" : c.Name;
+
+    /// <summary>عدد الكتب بانتظار الحفظ بسلة.</summary>
+    public static int BasketCount(CabinetDefinition c, bool old)
+    {
+        try { return BasketFor(c, old).List().Count; } catch { return 0; }
+    }
 
     public static string TempFolder => Path.Combine(Settings.DataRoot, "Temp");
 

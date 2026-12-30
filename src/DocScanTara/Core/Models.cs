@@ -36,6 +36,8 @@ public sealed class CabinetDefinition
     public string Name { get; set; } = "";
     /// <summary>مجلد السلة. فارغ = سلة البرنامج الافتراضية. يمكن ربطه بمجلد سلة DocuWare نفسه.</summary>
     public string BasketPath { get; set; } = "";
+    /// <summary>سلة "القديم": الكتب القديمة المستوردة من الهارد، معزولة عن الجديدة لحد ما تتصفى.</summary>
+    public string OldBasketPath { get; set; } = "";
     public List<FieldDefinition> Fields { get; set; } = new();
 
     public override string ToString() => Name;

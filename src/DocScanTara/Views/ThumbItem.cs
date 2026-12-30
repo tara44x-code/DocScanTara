@@ -28,6 +28,10 @@ public sealed class ThumbItem : INotifyPropertyChanged
         set { _info = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Info))); }
     }
 
+    /// <summary>ملفات الكتاب (صفحاته). كتاب من ملف واحد = نفسه.</summary>
+    public List<ThumbItem> Parts { get; set; } = new();
+    public IReadOnlyList<string> Files => Parts.Count == 0 ? new[] { FilePath } : Parts.Select(p => p.FilePath).ToList();
+
     /// <summary>نص البحث (موحّد): اسم الملف + المجلد + بيانات الكتاب.</summary>
     public string SearchKey { get; set; } = "";
     public Visibility PdfBadge => ImageTools.IsPdf(FilePath) ? Visibility.Visible : Visibility.Collapsed;

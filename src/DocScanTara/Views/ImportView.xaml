@@ -93,6 +93,13 @@
                     </StackPanel>
                 </Button>
                 <CheckBox DockPanel.Dock="Right" x:Name="RecursiveBox" Content="مع المجلدات الفرعية" IsChecked="True" Click="Load_Click"/>
+                <ComboBox DockPanel.Dock="Right" x:Name="GroupBox" Width="250" Margin="6,2" SelectionChanged="Group_SelectionChanged"
+                          ToolTip="الكتاب اللي بيه عدة صفحات (مثل جولة بيها 30 أولية) — يخليها كتاب واحد بدل ما تتفرق">
+                    <ComboBoxItem Content="كل ملف = كتاب"/>
+                    <ComboBoxItem Content="كل مجلد = كتاب واحد"/>
+                    <ComboBoxItem Content="الصفحات المتتالية (وقت المسح) = كتاب"/>
+                </ComboBox>
+                <TextBlock DockPanel.Dock="Right" Text="تجميع الصفحات:" VerticalAlignment="Center" Margin="10,0,0,0"/>
                 <TextBlock DockPanel.Dock="Left" Text="المكان:" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="FolderBox" FlowDirection="LeftToRight" KeyDown="FolderBox_KeyDown"
                          ToolTip="اختر بارتشن أو مجلد من الشجرة، أو اكتب المسار واضغط Enter"/>
@@ -164,7 +171,7 @@
 
             <!-- الإرسال والمعاينة -->
             <DockPanel Grid.Column="4">
-                <UniformGrid x:Name="DropTargets" DockPanel.Dock="Top" Rows="1" Margin="0,0,0,6"/>
+                <UniformGrid x:Name="DropTargets" DockPanel.Dock="Top" Rows="2" Margin="0,0,0,6"/>
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <CheckBox x:Name="MergeBox" Content="دمج المحدد بكتاب واحد"/>
                     <CheckBox x:Name="MoveBox" Content="نقل الملفات (حذف الأصل)"/>

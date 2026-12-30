@@ -14,7 +14,7 @@ public partial class MainWindow : Window
     readonly Dictionary<string, (Border Badge, TextBlock Text)> _badges = new();
 
     public enum Page { Home, Import, Scan, Basket, Search, Settings }
-    sealed record NavTarget(Page Page, string? CabinetId);
+    sealed record NavTarget(Page Page, string? CabinetId, bool Old = false);
 
     public MainWindow()
     {
@@ -42,7 +42,10 @@ public partial class MainWindow : Window
 
         AddHeader("السلال — بانتظار الحفظ");
         foreach (var cab in AppServices.Cabinets)
+        {
             AddItem("\uE896", $"سلة {cab.Name}", new(Page.Basket, cab.Id), badgeFor: cab.Id);
+            AddItem("\uE81C", $"سلة {cab.Name} القديم", new(Page.Basket, cab.Id, true), badgeFor: cab.Id + ":old");
+        }
 
         AddHeader("أدوات");
         AddItem("\uE838", "استيراد من مجلد", new(Page.Import, null));
@@ -114,7 +117,7 @@ public partial class MainWindow : Window
             _pages[i].Visibility = i == (int)t.Page ? Visibility.Visible : Visibility.Collapsed;
 
         if (t.Page == Page.Search) SearchPage.SelectCabinet(t.CabinetId);
-        if (t.Page == Page.Basket) BasketPage.SelectCabinet(t.CabinetId);
+        if (t.Page == Page.Basket) BasketPage.SelectCabinet(t.CabinetId, t.Old);
         if (_pages[(int)t.Page] is IPage page) page.OnShown();
     }
 
@@ -122,13 +125,13 @@ public partial class MainWindow : Window
     void UpdateBadges()
     {
         foreach (var c in AppServices.Cabinets)
-        {
-            if (!_badges.TryGetValue(c.Id, out var b)) continue;
-            int n = 0;
-            try { n = AppServices.BasketFor(c).List().Count; } catch { }
-            b.Text.Text = n > 99 ? "99+" : n.ToString();
-            b.Badge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
+            foreach (var old in new[] { false, true })
+            {
+                if (!_badges.TryGetValue(old ? c.Id + ":old" : c.Id, out var b)) continue;
+                int n = AppServices.BasketCount(c, old);
+                b.Text.Text = n > 99 ? "99+" : n.ToString();
+                b.Badge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
     }
 }
 

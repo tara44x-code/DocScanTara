@@ -9,7 +9,7 @@
             <StackPanel>
                 <WrapPanel>
                     <TextBlock Text="الخزانة:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox x:Name="CabinetBox" Width="160" SelectionChanged="Cabinet_SelectionChanged"/>
+                    <ComboBox x:Name="CabinetBox" Width="210" SelectionChanged="Cabinet_SelectionChanged"/>
                     <Button Content="⟳ تحديث" Click="Refresh_Click"/>
                     <Separator Width="16" Visibility="Hidden"/>
                     <Button Content="حفظ المحدد كتاب كتاب" Style="{StaticResource PrimaryButton}" Click="StoreSelected_Click"/>

@@ -9,6 +9,12 @@ using DocScanTara.Imaging;
 namespace DocScanTara.Views;
 
 /// <summary>عرض سلة كل خزانة (تقرأ سلال DocuWare أيضاً إذا ربطت المسار بالإعدادات).</summary>
+/// <summary>سلة وحدة: خزانة + (جديد أو قديم).</summary>
+public sealed record BasketChoice(CabinetDefinition Cab, bool Old)
+{
+    public override string ToString() => "سلة " + AppServices.BasketName(Cab, Old);
+}
+
 public partial class BasketView : UserControl, IPage
 {
     readonly ObservableCollection<ThumbItem> _items = new();
@@ -33,19 +39,23 @@ public partial class BasketView : UserControl, IPage
     {
         if (_ready || AppServices.Settings == null) return;
         _ready = true;
-        CabinetBox.ItemsSource = AppServices.Cabinets;
+        CabinetBox.ItemsSource = AppServices.Cabinets
+            .SelectMany(c => new[] { new BasketChoice(c, false), new BasketChoice(c, true) }).ToList();
         CabinetBox.SelectedIndex = 0;
     }
 
     /// <summary>من القائمة الجانبية: سلة خزانة معينة.</summary>
-    public void SelectCabinet(string? id)
+    public void SelectCabinet(string? id, bool old = false)
     {
         Init();
-        var target = AppServices.Cabinets.FirstOrDefault(c => c.Id == id);
+        if (CabinetBox.ItemsSource is not IEnumerable<BasketChoice> items) return;
+        var target = items.FirstOrDefault(b => b.Cab.Id == id && b.Old == old);
         if (target != null && !ReferenceEquals(CabinetBox.SelectedItem, target)) CabinetBox.SelectedItem = target;
     }
 
-    CabinetDefinition? Cab => CabinetBox.SelectedItem as CabinetDefinition;
+    BasketChoice? Choice => CabinetBox.SelectedItem as BasketChoice;
+    CabinetDefinition? Cab => Choice?.Cab;
+    bool Old => Choice?.Old == true;
 
     void Cabinet_SelectionChanged(object sender, SelectionChangedEventArgs e) => Reload();
     void Refresh_Click(object sender, RoutedEventArgs e) => Reload();
@@ -56,7 +66,7 @@ public partial class BasketView : UserControl, IPage
         _cts?.Cancel();
         _items.Clear();
         Preview.Clear();
-        var basket = AppServices.BasketFor(cab);
+        var basket = AppServices.BasketFor(cab, Old);
         PathText.Text = basket.Folder;
         var docs = await Task.Run(() => basket.List());
         foreach (var d in docs)
@@ -89,7 +99,7 @@ public partial class BasketView : UserControl, IPage
         if (Cab is not { } cab) return;
         var docs = Selected();
         if (docs.Count == 0) { MessageBox.Show("حدد كتاب أو أكثر."); return; }
-        Workflow.OpenStore(cab, docs);
+        Workflow.OpenStore(cab, docs, Old);
         Reload();
     }
 
@@ -97,7 +107,7 @@ public partial class BasketView : UserControl, IPage
     {
         if (Cab is not { } cab) return;
         var docs = _items.Where(i => i.BasketDoc != null).Select(i => i.BasketDoc!).ToList();
-        Workflow.OpenStore(cab, docs);
+        Workflow.OpenStore(cab, docs, Old);
         Reload();
     }
 
@@ -118,7 +128,7 @@ public partial class BasketView : UserControl, IPage
         if (Cab is not { } cab) return;
         var docs = Selected();
         if (docs.Count < 2) { MessageBox.Show("حدد كتابين أو أكثر حتى تدمجهم."); return; }
-        var basket = AppServices.BasketFor(cab);
+        var basket = AppServices.BasketFor(cab, Old);
         try
         {
             var files = docs.SelectMany(d => d.ImageFiles).ToList();
@@ -159,9 +169,9 @@ public partial class BasketView : UserControl, IPage
             if (target == null) return;
         }
         if (MessageBox.Show($"نقل {docs.Count} كتاب إلى {target.Name}؟", "نقل", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-        var from = AppServices.BasketFor(cab);
+        var from = AppServices.BasketFor(cab, Old);
         var groups = docs.Select(d => d.ImageFiles.ToList()).ToList();
-        var (_, errors) = await Workflow.SendToBasketAsync(target, groups, moveSource: false);
+        var (_, errors) = await Workflow.SendToBasketAsync(target, groups, moveSource: false, old: Old);
         if (errors.Count == 0)
             foreach (var d in docs)
             {
@@ -179,7 +189,7 @@ public partial class BasketView : UserControl, IPage
         if (docs.Count == 0) return;
         if (MessageBox.Show($"حذف {docs.Count} كتاب من السلة نهائياً؟", "حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
-        var basket = AppServices.BasketFor(cab);
+        var basket = AppServices.BasketFor(cab, Old);
         foreach (var d in docs)
         {
             basket.Remove(d);
@@ -192,6 +202,6 @@ public partial class BasketView : UserControl, IPage
 
     void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (Cab is { } cab) Process.Start(new ProcessStartInfo("explorer.exe", AppServices.BasketFor(cab).Folder) { UseShellExecute = true });
+        if (Cab is { } cab) Process.Start(new ProcessStartInfo("explorer.exe", AppServices.BasketFor(cab, Old).Folder) { UseShellExecute = true });
     }
 }

@@ -24,6 +24,8 @@ public partial class ImportView : UserControl, IPage
     CancellationTokenSource? _cts;
     bool _ready;
     int _pending;
+    /// <summary>كل الملفات (صفحة صفحة). القائمة المعروضة (_items) هي الكتب بعد التجميع.</summary>
+    readonly List<ThumbItem> _files = new();
     string _search = "";
     const int MaxFiles = 30000;
     const int ThumbModeLimit = 400;
@@ -43,6 +45,7 @@ public partial class ImportView : UserControl, IPage
         if (_ready || AppServices.Settings == null) return;
         _ready = true;
         MoveBox.IsChecked = AppServices.Settings.MoveImportedFiles;
+        GroupBox.SelectedIndex = Math.Clamp(AppServices.Settings.ImportGroupMode, 0, 2);
         BuildTree();
         BuildDropTargets();
         BuildContextMenu();
@@ -147,7 +150,9 @@ public partial class ImportView : UserControl, IPage
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         _items.Clear();
+        _files.Clear();
         _dwBasketDirs.Clear();
+        _dwDocs.Clear();
         _pending = 0;
         Preview.Clear();
         SetBusy(true);
@@ -297,6 +302,7 @@ public partial class ImportView : UserControl, IPage
     async Task CheckStatusesAsync(List<ThumbItem> items, CancellationToken ct)
     {
         var db = AppServices.Store.Db;
+        int round = 0;
         foreach (var batch in items.Chunk(150))
         {
             ct.ThrowIfCancellationRequested();
@@ -323,13 +329,126 @@ public partial class ImportView : UserControl, IPage
             foreach (var it in batch)
             {
                 ApplyStatus(it, statuses, docs);
-                _items.Add(it);
+                _files.Add(it);
             }
             _pending -= batch.Length;
             LoadProgress.Value += batch.Length;
-            UpdateStatus();
-            if (ViewThumbs.IsChecked == true) _ = ThumbItem.LoadThumbsAsync(batch.Where(PassesFilter), ct);
+            if (++round % 10 == 0 || _pending <= 0) RebuildGroups();
+            else UpdateStatus();
         }
+        RebuildGroups();
+    }
+
+    // ------------------------------------------------------------------ تجميع الصفحات بكتب
+    readonly Dictionary<string, List<List<string>>> _dwDocs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>وثائق سلة DocuWare: كل بطاقة DOCU = كتاب واحد بكل صفحاته.</summary>
+    List<List<string>> DocuWareDocsIn(string dir)
+    {
+        if (_dwDocs.TryGetValue(dir, out var list)) return list;
+        list = new();
+        try
+        {
+            foreach (var d in new DwBasket(dir).List())
+                if (d.ImageFiles.Count > 0) list.Add(d.ImageFiles);
+        }
+        catch { }
+        return _dwDocs[dir] = list;
+    }
+
+    void Group_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        AppServices.Settings.ImportGroupMode = GroupBox.SelectedIndex;
+        AppServices.Settings.Save();
+        RebuildGroups();
+    }
+
+    /// <summary>يبني الكتب من الملفات: سلال DocuWare حسب بطاقاتها، والباقي حسب طريقة التجميع المختارة.</summary>
+    void RebuildGroups()
+    {
+        var groups = new List<List<ThumbItem>>();
+        var used = new HashSet<ThumbItem>();
+
+        // ١) سلة DocuWare: الكتاب المتعدد الصفحات يبقى كتاب واحد (ما يتفرق)
+        foreach (var dirGroup in _files.GroupBy(f => Path.GetDirectoryName(f.FilePath) ?? "", StringComparer.OrdinalIgnoreCase))
+        {
+            if (!InDocuWareBasket(dirGroup.First().FilePath)) continue;
+            var byPath = dirGroup.ToDictionary(f => f.FilePath, StringComparer.OrdinalIgnoreCase);
+            foreach (var doc in DocuWareDocsIn(dirGroup.Key))
+            {
+                var parts = doc.Select(p => byPath.GetValueOrDefault(p)).OfType<ThumbItem>().Where(p => !used.Contains(p)).ToList();
+                if (parts.Count == 0) continue;
+                groups.Add(parts);
+                used.UnionWith(parts);
+            }
+        }
+
+        // ٢) الباقي
+        var rest = _files.Where(f => !used.Contains(f));
+        int mode = GroupBox.SelectedIndex;
+        if (mode == 1)
+        {
+            foreach (var g in rest.GroupBy(f => Path.GetDirectoryName(f.FilePath) ?? "", StringComparer.OrdinalIgnoreCase))
+                groups.Add(g.OrderBy(f => f.Title, NaturalComparer.Instance).ToList());
+        }
+        else if (mode == 2)
+        {
+            // صفحات بنفس المجلد انمسحت ورا بعض (الفرق أقل من دقيقتين) = كتاب واحد
+            foreach (var g in rest.GroupBy(f => Path.GetDirectoryName(f.FilePath) ?? "", StringComparer.OrdinalIgnoreCase))
+            {
+                List<ThumbItem>? cur = null;
+                DateTime last = default;
+                foreach (var f in g.OrderBy(f => f.Modified).ThenBy(f => f.Title, NaturalComparer.Instance))
+                {
+                    if (cur == null || (f.Modified - last).TotalMinutes > 2)
+                    {
+                        cur = new List<ThumbItem>();
+                        groups.Add(cur);
+                    }
+                    cur.Add(f);
+                    last = f.Modified;
+                }
+            }
+        }
+        else
+        {
+            groups.AddRange(rest.Select(f => new List<ThumbItem> { f }));
+        }
+
+        FilesList.UnselectAll();
+        _items.Clear();
+        foreach (var g in groups.OrderBy(g => Path.GetDirectoryName(g[0].FilePath), StringComparer.OrdinalIgnoreCase).ThenBy(g => g[0].Modified))
+            _items.Add(MakeBook(g));
+        UpdateStatus();
+        LoadVisibleThumbs();
+    }
+
+    /// <summary>كتاب للعرض من صفحة أو أكثر. الحالة: إذا أي صفحة غير مؤرشفة فالكتاب غير مؤرشف.</summary>
+    static ThumbItem MakeBook(List<ThumbItem> parts)
+    {
+        if (parts.Count == 1)
+        {
+            parts[0].Parts = parts;
+            return parts[0];
+        }
+        var first = parts[0];
+        var book = new ThumbItem
+        {
+            FilePath = first.FilePath,
+            Title = $"{first.Title}  (+{parts.Count - 1})",
+            Folder = first.Folder,
+            Modified = first.Modified,
+            SubTitle = $"كتاب من {parts.Count} ملف  •  {first.Modified:yyyy/MM/dd}",
+            Parts = parts,
+        };
+        book.Status = parts.FirstOrDefault(p => p.Status.State == FileState.New)?.Status
+                      ?? parts.FirstOrDefault(p => p.Status.State == FileState.InBasket)?.Status
+                      ?? first.Status;
+        var info = parts.Select(p => p.Info).FirstOrDefault(i => i.Length > 0) ?? "";
+        book.Info = $"{parts.Count} ملف" + (info.Length > 0 ? "  •  " + info : "");
+        book.SearchKey = string.Join(" ", parts.Select(p => p.SearchKey));
+        return book;
     }
 
     void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs)
@@ -363,9 +482,9 @@ public partial class ImportView : UserControl, IPage
     async Task RecheckAsync(List<ThumbItem> items)
     {
         var gone = items.Where(i => !File.Exists(i.FilePath)).ToList();
-        foreach (var g in gone) _items.Remove(g);
+        foreach (var g in gone) _files.Remove(g);
         var left = items.Except(gone).Where(i => i.Hash != null).ToList();
-        if (left.Count == 0) { UpdateStatus(); return; }
+        if (left.Count == 0) { RebuildGroups(); return; }
         var (statuses, docs) = await Task.Run(() =>
         {
             var st = AppServices.Store.StatusOf(left.Select(i => i.Hash!));
@@ -373,8 +492,7 @@ public partial class ImportView : UserControl, IPage
             return (st, AppServices.Store.Db.GetMany(ids));
         });
         foreach (var it in left) ApplyStatus(it, statuses, docs);
-        _view.Refresh();
-        UpdateStatus();
+        RebuildGroups();
     }
 
     // ------------------------------------------------------------------ التبويبات والبحث والعرض
@@ -434,7 +552,7 @@ public partial class ImportView : UserControl, IPage
     {
         UpdateStatus();
         if (FilesList.SelectedItems.Count > 0 && FilesList.SelectedItems[FilesList.SelectedItems.Count - 1] is ThumbItem it)
-            await Preview.LoadAsync(new[] { it.FilePath });
+            await Preview.LoadAsync(it.Files);
     }
 
     void UpdateStatus()
@@ -456,7 +574,7 @@ public partial class ImportView : UserControl, IPage
     }
 
     // ------------------------------------------------------------------ الإرسال
-    async Task SendSelectedAsync(CabinetDefinition cab)
+    async Task SendSelectedAsync(CabinetDefinition cab, bool old)
     {
         // نحافظ على ترتيب العرض مو ترتيب الضغط
         var selected = _items.Where(i => FilesList.SelectedItems.Contains(i)).ToList();
@@ -475,40 +593,50 @@ public partial class ImportView : UserControl, IPage
         AppServices.Settings.MoveImportedFiles = move;
         AppServices.Settings.Save();
 
+        // كل كتاب = كل ملفاته (صفحاته) سوية
         var groups = MergeBox.IsChecked == true
-            ? new List<List<string>> { selected.Select(s => s.FilePath).ToList() }
-            : selected.Select(s => new List<string> { s.FilePath }).ToList();
+            ? new List<List<string>> { selected.SelectMany(s => s.Files).ToList() }
+            : selected.Select(s => s.Files.ToList()).ToList();
+        var files = selected.SelectMany(s => s.Parts.Count > 0 ? s.Parts : new List<ThumbItem> { s }).ToList();
 
         IsEnabled = false;
         StatusText.Text = "جاري الإرسال...";
-        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, move);
+        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, move, old);
         IsEnabled = true;
         Preview.Clear();
-        await RecheckAsync(selected);
+        await RecheckAsync(files);
 
-        Workflow.AskAndOpenStore(cab, docs, errors);
-        await RecheckAsync(selected); // بعد الحفظ تنتقل لتبويب "مؤرشفة"
+        Workflow.AskAndOpenStore(cab, docs, errors, old);
+        await RecheckAsync(files); // بعد الحفظ تنتقل لتبويب "مؤرشفة"
     }
 
     // ------------------------------------------------------------------ مربعات الوارد / الصادر
     static readonly string[] TileGlyphs = { "\uE896", "\uE898" }; // سهم داخل / سهم خارج
 
+    /// <summary>
+    /// مربعات الإرسال: الصف الأول "القديم" (للكتب القديمة من الهارد، معزولة لحد ما تتصفى)،
+    /// والصف الثاني الجديد.
+    /// </summary>
     void BuildDropTargets()
     {
         DropTargets.Children.Clear();
+        DropTargets.Columns = Math.Max(1, AppServices.Cabinets.Count);
+        foreach (var old in new[] { true, false })
+        {
         int i = 0;
         foreach (var cab in AppServices.Cabinets)
         {
             var glyph = new TextBlock
             {
-                Text = TileGlyphs[i++ % TileGlyphs.Length],
+                Text = old ? "\uE81C" : TileGlyphs[i++ % TileGlyphs.Length],
                 Style = (Style)FindResource("Glyph"),
-                FontSize = 26,
-                Foreground = (Brush)FindResource("Primary"),
+                FontSize = 22,
+                Foreground = (Brush)FindResource(old ? "Warning" : "Primary"),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
-            var title = new TextBlock { Text = cab.Name, FontSize = 18, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
-            var hint = new TextBlock { Text = "اسحب الكتب هنا\nأو اضغط لإرسال المحدد", Style = (Style)FindResource("Hint"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var name = AppServices.BasketName(cab, old);
+            var title = new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) };
+            var hint = new TextBlock { Text = old ? "للكتب القديمة من الهارد" : "اسحب الكتب هنا أو اضغط", Style = (Style)FindResource("Hint"), FontSize = 11.5, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             panel.Children.Add(glyph);
             panel.Children.Add(title);
@@ -520,27 +648,28 @@ public partial class ImportView : UserControl, IPage
                 Child = panel,
                 AllowDrop = true,
                 Cursor = Cursors.Hand,
-                MinHeight = 120,
+                MinHeight = 88,
                 Margin = new Thickness(4),
                 CornerRadius = new CornerRadius(12),
                 BorderThickness = new Thickness(2),
                 BorderBrush = (Brush)FindResource("BorderStrong"),
                 Background = (Brush)FindResource("Surface"),
-                ToolTip = $"إرسال الكتب المحددة إلى {cab.Name}",
+                ToolTip = $"إرسال الكتب المحددة إلى سلة {name}",
             };
             tile.MouseEnter += (_, _) => Highlight(tile, true);
             tile.MouseLeave += (_, _) => Highlight(tile, false);
-            tile.MouseLeftButtonUp += async (_, _) => await SendSelectedAsync(cab);
+            tile.MouseLeftButtonUp += async (_, _) => await SendSelectedAsync(cab, old);
             tile.DragEnter += (_, e) => { e.Effects = AcceptsDrop(e) ? DragDropEffects.Move : DragDropEffects.None; Highlight(tile, true); e.Handled = true; };
             tile.DragOver += (_, e) => { e.Effects = AcceptsDrop(e) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
             tile.DragLeave += (_, _) => Highlight(tile, false);
             tile.Drop += async (_, e) =>
             {
                 Highlight(tile, false);
-                if (e.Data.GetDataPresent(DragFormat)) await SendSelectedAsync(cab);
-                else if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await SendExternalAsync(cab, files);
+                if (e.Data.GetDataPresent(DragFormat)) await SendSelectedAsync(cab, old);
+                else if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await SendExternalAsync(cab, files, old);
             };
             DropTargets.Children.Add(tile);
+        }
         }
     }
 
@@ -556,13 +685,13 @@ public partial class ImportView : UserControl, IPage
         e.Data.GetDataPresent(DragFormat) || e.Data.GetDataPresent(DataFormats.FileDrop);
 
     /// <summary>ملفات مسحوبة من مستكشف ويندوز مباشرة على مربع الوارد أو الصادر.</summary>
-    async Task SendExternalAsync(CabinetDefinition cab, string[] files)
+    async Task SendExternalAsync(CabinetDefinition cab, string[] files, bool old)
     {
-        var list = files.Where(f => File.Exists(f) && DwBasket.SupportedExt.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
+        var list = files.Where(f => File.Exists(f) && (DwBasket.SupportedExt.Contains(Path.GetExtension(f).ToLowerInvariant()) || ImageTools.Sniff(f) != null)).ToList();
         if (list.Count == 0) return;
         var groups = MergeBox.IsChecked == true ? new List<List<string>> { list } : list.Select(f => new List<string> { f }).ToList();
-        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false);
-        Workflow.AskAndOpenStore(cab, docs, errors);
+        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false, old);
+        Workflow.AskAndOpenStore(cab, docs, errors, old);
     }
 
     // ------------------------------------------------------------------ السحب من القائمة
@@ -613,12 +742,13 @@ public partial class ImportView : UserControl, IPage
     void BuildContextMenu()
     {
         var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
-        foreach (var cab in AppServices.Cabinets)
-        {
-            var mi = new MenuItem { Header = $"إرسال المحدد إلى {cab.Name}", FontWeight = FontWeights.SemiBold };
-            mi.Click += async (_, _) => await SendSelectedAsync(cab);
-            menu.Items.Add(mi);
-        }
+        foreach (var old in new[] { true, false })
+            foreach (var cab in AppServices.Cabinets)
+            {
+                var mi = new MenuItem { Header = $"إرسال المحدد إلى سلة {AppServices.BasketName(cab, old)}", FontWeight = FontWeights.SemiBold };
+                mi.Click += async (_, _) => await SendSelectedAsync(cab, old);
+                menu.Items.Add(mi);
+            }
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "تحديد الكل  (Ctrl+A)" };
         all.Click += (_, _) => FilesList.SelectAll();

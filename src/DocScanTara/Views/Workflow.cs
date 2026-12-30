@@ -9,9 +9,9 @@ public static class Workflow
 {
     /// <summary>كل مجموعة ملفات = كتاب واحد في سلة الخزانة.</summary>
     public static async Task<(List<BasketDocument> Docs, List<string> Errors)> SendToBasketAsync(
-        CabinetDefinition cab, IEnumerable<List<string>> groups, bool moveSource)
+        CabinetDefinition cab, IEnumerable<List<string>> groups, bool moveSource, bool old = false)
     {
-        var basket = AppServices.BasketFor(cab);
+        var basket = AppServices.BasketFor(cab, old);
         var docs = new List<BasketDocument>();
         var errors = new List<string>();
         foreach (var g in groups)
@@ -38,24 +38,25 @@ public static class Workflow
         return (docs, errors);
     }
 
-    public static void OpenStore(CabinetDefinition cab, List<BasketDocument> docs)
+    public static void OpenStore(CabinetDefinition cab, List<BasketDocument> docs, bool old = false)
     {
         if (docs.Count == 0) return;
-        var w = new StoreWindow(cab, docs, AppServices.BasketFor(cab)) { Owner = Application.Current.MainWindow };
+        var w = new StoreWindow(cab, docs, AppServices.BasketFor(cab, old)) { Owner = Application.Current.MainWindow };
         w.ShowDialog();
         AppServices.NotifyBasketsChanged();
     }
 
     /// <summary>بعد الإرسال للسلة: نسأل إذا يريد يبدي الحفظ هسه.</summary>
-    public static void AskAndOpenStore(CabinetDefinition cab, List<BasketDocument> docs, List<string> errors)
+    public static void AskAndOpenStore(CabinetDefinition cab, List<BasketDocument> docs, List<string> errors, bool old = false)
     {
         var owner = Application.Current.MainWindow;
         if (errors.Count > 0)
             MessageBox.Show(owner, "بعض الملفات ما انضافت:\n" + string.Join("\n", errors.Take(15)), "تنبيه",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         if (docs.Count == 0) return;
-        var r = MessageBox.Show(owner, $"انضاف {docs.Count} كتاب إلى سلة {cab.Name}.\nتريد تبدي الحفظ (الفهرسة) هسه؟",
-            cab.Name, MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (r == MessageBoxResult.Yes) OpenStore(cab, docs);
+        var name = AppServices.BasketName(cab, old);
+        var r = MessageBox.Show(owner, $"انضاف {docs.Count} كتاب إلى سلة {name}.\nتريد تبدي الحفظ (الفهرسة) هسه؟",
+            name, MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (r == MessageBoxResult.Yes) OpenStore(cab, docs, old);
     }
 }

@@ -27,8 +27,7 @@ public partial class HomeView : UserControl, IPage
         foreach (var cab in AppServices.Cabinets)
         {
             var (total, today) = AppServices.Store.Db.Counts(cab.Id);
-            int waiting;
-            try { waiting = AppServices.BasketFor(cab).List().Count; } catch { waiting = 0; }
+            int waiting = AppServices.BasketCount(cab, false) + AppServices.BasketCount(cab, true);
             CardsPanel.Children.Add(StatCard(cab.Name, total, today, waiting));
         }
 

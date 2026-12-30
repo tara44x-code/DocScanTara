@@ -16,6 +16,7 @@ public sealed class AppSettings
     public string LastImportFolder { get; set; } = "";
     public string BackupFolder { get; set; } = "";
     public double StoreFieldsWidth { get; set; } = 360;
+    public int ImportGroupMode { get; set; }
     public int LastProfileIndex { get; set; }
     public List<ScanProfile> Profiles { get; set; } = new()
     {
@@ -92,4 +93,9 @@ public sealed class AppSettings
 
     public string BasketPathFor(CabinetDefinition c) =>
         string.IsNullOrWhiteSpace(c.BasketPath) ? Path.Combine(DefaultBasketRoot, c.Id) : c.BasketPath;
+
+    public string OldBasketPathFor(CabinetDefinition c) =>
+        string.IsNullOrWhiteSpace(c.OldBasketPath) ? Path.Combine(DefaultBasketRoot, c.Id + "_old") : c.OldBasketPath;
+
+    public string BasketPathFor(CabinetDefinition c, bool old) => old ? OldBasketPathFor(c) : BasketPathFor(c);
 }
