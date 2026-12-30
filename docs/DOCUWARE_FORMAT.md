@@ -110,17 +110,17 @@ NOORDER=0
 
 ```xml
 <SystemProperties>
-  <DocID>2</DocID> <PageCount>1</PageCount> <StoreUser>ADMIN</StoreUser>
-  <StoreDateTime>2024-12-30T09:16:31</StoreDateTime> ...
+  <DocID>n</DocID> <PageCount>n</PageCount> <StoreUser>...</StoreUser>
+  <StoreDateTime>yyyy-mm-ddThh:mm:ss</StoreDateTime> ...
 </SystemProperties>
 <FieldProperties>
-  <TextVar field="..." id="1056704">ق15/7</TextVar>                 ← رقم الإضبارة
-  <TextVar field="..." id="1056705">32671</TextVar>                ← رقم الكتاب
-  <Date    field="..." id="64">2024-12-29T00:00:00</Date>          ← تاريخ الكتاب
+  <TextVar field="..." id="1056704">...</TextVar>                 ← رقم الإضبارة
+  <TextVar field="..." id="1056705">...</TextVar>                ← رقم الكتاب
+  <Date    field="..." id="64">yyyy-mm-ddT00:00:00</Date>          ← تاريخ الكتاب
   <TextVar field="..." id="1056706">...</TextVar>                  ← موضوع الكتاب
   <TextVar field="..." id="1056707">...</TextVar>                  ← الجهة
   <Keywords name="...">                                            ← حقل متعدد القيم (>>)
-    <Keyword value="333"/> <Keyword value="444"/>
+    <Keyword value="..."/> <Keyword value="..."/>
   </Keywords>
 </FieldProperties>
 ```
