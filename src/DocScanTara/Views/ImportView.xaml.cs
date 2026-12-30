@@ -519,10 +519,22 @@ public partial class ImportView : UserControl, IPage
     {
         _search = ArabicText.Normalize(SearchBox.Text);
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearSearchButton.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // البحث يدور بكل الكتب: نروح لتبويب "الكل" حتى ما يضيع كتاب مؤرشف
+        if (SearchBox.Text.Length > 0 && TabAll.IsChecked != true && _searchAutoAll) { _searchAutoAll = false; TabAll.IsChecked = true; }
+        if (SearchBox.Text.Length == 0) _searchAutoAll = true;
         if (_view == null) return;
         _view.Refresh();
         UpdateStatus();
         LoadVisibleThumbs();
+    }
+
+    bool _searchAutoAll = true;
+
+    void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = "";
+        SearchBox.Focus();
     }
 
     void View_Checked(object sender, RoutedEventArgs e)
