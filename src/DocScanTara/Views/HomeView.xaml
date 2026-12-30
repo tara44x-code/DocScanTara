@@ -61,8 +61,8 @@
                 </Button>
                 <Button Style="{StaticResource ActionTile}" Click="Search_Click">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="#F1ECFE" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" Foreground="#7C3AED" HorizontalAlignment="Center"/>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource PurpleSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Purple}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel>
                             <TextBlock Text="البحث في الأرشيف" FontWeight="SemiBold" FontSize="15"/>
@@ -77,7 +77,7 @@
                 <ItemsControl x:Name="RecentList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="10,9" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1">
+                            <Border Padding="10,9" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding At}" Foreground="{StaticResource Muted}" FontSize="12" FlowDirection="LeftToRight"/>
                                     <Border DockPanel.Dock="Left" Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,2" Margin="0,0,10,0">

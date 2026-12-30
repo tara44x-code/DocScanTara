@@ -34,27 +34,17 @@ public sealed class ArchiveStore
             Directory.CreateDirectory(folder);
             var baseName = id.ToString("D8");
 
-            string primary;
+            // كل ملف يبقى مستقل: الأول الكتاب، والباقي مرفقاته (بنفس الترتيب)
             var stored = new List<string>();
-            bool allRaster = doc.ImageFiles.All(f => !ImageTools.IsPdf(f));
-            if (doc.ImageFiles.Count > 1 && allRaster)
+            for (int i = 0; i < doc.ImageFiles.Count; i++)
             {
-                primary = Path.Combine(folder, baseName + ".tif");
-                ImageTools.SaveMultiPageTiff(doc.ImageFiles, primary);
-                stored.Add(primary);
-            }
-            else
-            {
-                for (int i = 0; i < doc.ImageFiles.Count; i++)
-                {
-                    var src = doc.ImageFiles[i];
-                    var ext = Path.GetExtension(src);
-                    if (ext.Equals(".DWTiff", StringComparison.OrdinalIgnoreCase)) ext = ".tif";
-                    var dst = Path.Combine(folder, baseName + (i == 0 ? "" : $"_{i + 1}") + ext);
-                    File.Copy(src, dst, overwrite: true);
-                    stored.Add(dst);
-                }
-                primary = stored[0];
+                var src = doc.ImageFiles[i];
+                var ext = Path.GetExtension(src);
+                if (ext.Equals(".DWTiff", StringComparison.OrdinalIgnoreCase)) ext = ".tif";
+                else if (!ImageTools.HasKnownExtension(src)) ext = ImageTools.Sniff(src) is { } sx ? (sx == ".DWTiff" ? ".tif" : sx) : ext;
+                var dst = Path.Combine(folder, baseName + (i == 0 ? "" : $"_{i + 1}") + ext);
+                File.Copy(src, dst, overwrite: true);
+                stored.Add(dst);
             }
 
             Db.SetFilePath(id, string.Join("|", stored));
@@ -66,7 +56,7 @@ public sealed class ArchiveStore
 
             // بطاقة بنمط DocuWare مع الحقول
             var named = cabinet.Fields.Select(f => (f.Label, fields.TryGetValue(f.Key, out var v) ? v : ""));
-            DwBasket.WriteDescriptor(Path.Combine(folder, baseName + ".dwxml"), baseName, primary, pages, named);
+            DwBasket.WriteDescriptor(Path.Combine(folder, baseName + ".dwxml"), baseName, stored, named);
 
             Db.Audit("حفظ", cabinet.Id, id, Summary(cabinet, fields));
         }

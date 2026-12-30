@@ -9,7 +9,7 @@ public static class Workflow
 {
     /// <summary>كل مجموعة ملفات = كتاب واحد في سلة الخزانة.</summary>
     public static async Task<(List<BasketDocument> Docs, List<string> Errors)> SendToBasketAsync(
-        CabinetDefinition cab, IEnumerable<List<string>> groups, bool moveSource, bool old = false)
+        CabinetDefinition cab, IEnumerable<List<string>> groups, bool moveSource, bool old = false, bool mergeIntoOne = true)
     {
         var basket = AppServices.BasketFor(cab, old);
         var docs = new List<BasketDocument>();
@@ -22,7 +22,7 @@ public static class Workflow
                 {
                     // البصمة قبل الإضافة (لأن النقل يحذف الأصل)
                     var hashes = g.Select(FileHash.TryCompute).OfType<string>().ToList();
-                    var d = basket.Add(g, moveSource);
+                    var d = basket.Add(g, moveSource, mergeIntoOne);
                     foreach (var h in hashes) AppServices.Store.Db.AddHash(h, cab.Id, ArchiveDb.StBasket, null, d.DescriptorPath);
                     return d;
                 });

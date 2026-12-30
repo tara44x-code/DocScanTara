@@ -39,7 +39,7 @@
 
         <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                   SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="#F5F8FB" RowHeight="30" MouseDoubleClick="Results_MouseDoubleClick"
-                  Background="White" BorderBrush="{StaticResource Border}"/>
+                  AlternatingRowBackground="{StaticResource Subtle}" RowHeight="30" MouseDoubleClick="Results_MouseDoubleClick"
+                  Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}"/>
     </DockPanel>
 </UserControl>

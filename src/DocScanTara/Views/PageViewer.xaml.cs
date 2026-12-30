@@ -10,6 +10,7 @@ namespace DocScanTara.Views;
 public partial class PageViewer : UserControl
 {
     readonly List<(string File, int Index)> _pages = new();
+    readonly List<(int FirstPage, int Count)> _parts = new();
     int _current;
     bool _fit = true;
     int _loadToken;
@@ -29,17 +30,22 @@ public partial class PageViewer : UserControl
         _fit = true;
         PageImage.Source = null;
         EmptyPanel.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _parts.Clear();
         foreach (var f in files)
         {
             int n = await Task.Run(() => ImageTools.PageCount(f));
+            _parts.Add((_pages.Count, n));
             for (int i = 0; i < n; i++) _pages.Add((f, i));
         }
+        BuildPartsBar();
         await ShowAsync();
     }
 
     public void Clear()
     {
         _pages.Clear();
+        _parts.Clear();
+        BuildPartsBar();
         PageImage.Source = null;
         PageText.Text = "";
         EmptyText.Text = "اختر كتاب حتى ينعرض هنا";
@@ -52,6 +58,7 @@ public partial class PageViewer : UserControl
         int token = ++_loadToken;
         var (file, idx) = _pages[_current];
         PageText.Text = $"{_current + 1} / {_pages.Count}";
+        HighlightPart();
         BitmapSource bmp;
         try { bmp = await ImageTools.LoadPageAsync(file, idx); }
         catch (Exception ex)
@@ -64,6 +71,56 @@ public partial class PageViewer : UserControl
         EmptyPanel.Visibility = Visibility.Collapsed;
         PageImage.Source = bmp;
         if (_fit) FitToWidth();
+    }
+
+    // ------------------------------------------------------------------ الكتاب ومرفقاته
+    /// <summary>اسم الجزء: الأول "الكتاب" والباقي "مرفق ١، ٢..."</summary>
+    public static string PartName(int index, int total) => index == 0 ? (total > 1 ? "الكتاب" : "") : $"مرفق {index}";
+
+    void BuildPartsBar()
+    {
+        PartsPanel.Children.Clear();
+        PartsBar.Visibility = _parts.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (_parts.Count <= 1) return;
+        PartsPanel.Children.Add(new TextBlock
+        {
+            Text = $"كتاب + {_parts.Count - 1} مرفقات:",
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(2, 0, 8, 0),
+        });
+        for (int i = 0; i < _parts.Count; i++)
+        {
+            var (first, count) = _parts[i];
+            var b = new Button
+            {
+                Content = PartName(i, _parts.Count) + (count > 1 ? $" ({count} ص)" : ""),
+                Tag = first,
+                Margin = new Thickness(2),
+                Padding = new Thickness(8, 2, 8, 2),
+                MinHeight = 26,
+                ToolTip = i == 0 ? "الكتاب نفسه" : $"المرفق رقم {i}",
+            };
+            b.Click += async (_, _) => { _current = (int)b.Tag; await ShowAsync(); };
+            PartsPanel.Children.Add(b);
+        }
+    }
+
+    void HighlightPart()
+    {
+        if (_parts.Count <= 1) return;
+        int part = _parts.FindLastIndex(p => p.FirstPage <= _current);
+        int i = 0;
+        foreach (var child in PartsPanel.Children)
+            if (child is Button b)
+            {
+                bool on = i++ == part;
+                b.Style = (Style)(on ? FindResource("PrimaryButton") : FindResource(typeof(Button)));
+                b.MinHeight = 26;
+                b.Padding = new Thickness(8, 2, 8, 2);
+            }
+        var label = PartName(part, _parts.Count);
+        if (label.Length > 0) PageText.Text = $"{label} — {PageText.Text}";
     }
 
     void FitToWidth()

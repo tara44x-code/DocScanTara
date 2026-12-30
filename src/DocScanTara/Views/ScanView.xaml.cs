@@ -143,8 +143,24 @@ public partial class ScanView : UserControl, IPage
     }
 
     // ------------------------------------------------------------------ المسح
-    void Single_Click(object sender, RoutedEventArgs e) => _ = ScanAsync(batch: false);
-    void Batch_Click(object sender, RoutedEventArgs e) => _ = ScanAsync(batch: true);
+    void SingleOne_Click(object sender, RoutedEventArgs e) => QuickScan(batch: false, duplex: false);
+    void SingleTwo_Click(object sender, RoutedEventArgs e) => QuickScan(batch: false, duplex: true);
+    void BatchOne_Click(object sender, RoutedEventArgs e) => QuickScan(batch: true, duplex: false);
+    void BatchTwo_Click(object sender, RoutedEventArgs e) => QuickScan(batch: true, duplex: true);
+
+    /// <summary>
+    /// مسح بضغطة: مفرد أو مجموعة، وجه واحد أو وجهين.
+    /// الوجهين = تغذية وجهين. الوجه الواحد = التغذية (أو الزجاج إذا مختاره للمفرد).
+    /// </summary>
+    public async void QuickScan(bool batch, bool duplex)
+    {
+        Init();
+        if (DeviceBox.SelectedItem == null)
+            await RefreshDevicesAsync((ProfilesBox.SelectedItem as ScanProfile)?.DeviceId);
+        if (duplex) SourceBox.SelectedIndex = (int)ScanSource.Duplex;
+        else if (batch || SourceBox.SelectedIndex == (int)ScanSource.Duplex) SourceBox.SelectedIndex = (int)ScanSource.Feeder;
+        await ScanAsync(batch);
+    }
     void Cancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
     async Task ScanAsync(bool batch)
@@ -197,7 +213,7 @@ public partial class ScanView : UserControl, IPage
 
     void SetBusy(bool busy)
     {
-        SingleButton.IsEnabled = BatchButton.IsEnabled = !busy;
+        SingleOneButton.IsEnabled = SingleTwoButton.IsEnabled = BatchOneButton.IsEnabled = BatchTwoButton.IsEnabled = !busy;
         CancelButton.IsEnabled = busy;
     }
 }

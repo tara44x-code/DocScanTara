@@ -34,7 +34,7 @@
             <DockPanel>
                 <TextBlock x:Name="CounterText" DockPanel.Dock="Left" Foreground="White" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
                 <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="200" Height="8" VerticalAlignment="Center"/>
-                <TextBlock x:Name="DocNameText" Foreground="#DDE8F3" Margin="16,0" VerticalAlignment="Center" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
+                <TextBlock x:Name="DocNameText" Foreground="{StaticResource OnPrimaryMuted}" Margin="16,0" VerticalAlignment="Center" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
             </DockPanel>
         </Border>
 
@@ -46,7 +46,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- الحقول -->
-            <DockPanel Grid.Column="0" Background="White">
+            <DockPanel Grid.Column="0" Background="{StaticResource Surface}">
                 <Border DockPanel.Dock="Top" Padding="10,6" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1">
                     <WrapPanel>
                         <CheckBox x:Name="KeepEntriesBox" Content="الاحتفاظ بالقيم"/>

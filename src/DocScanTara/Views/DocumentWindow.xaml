@@ -21,11 +21,11 @@
             <ColumnDefinition Width="5"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-        <DockPanel Background="White">
+        <DockPanel Background="{StaticResource Surface}">
             <Border DockPanel.Dock="Top" Background="{StaticResource Primary}" Padding="12,10">
                 <StackPanel>
                     <TextBlock x:Name="HeaderText" Foreground="White" FontSize="17" FontWeight="Bold"/>
-                    <TextBlock x:Name="InfoText" Foreground="#DDE8F3" FontSize="12" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="InfoText" Foreground="{StaticResource OnPrimaryMuted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
             <Border DockPanel.Dock="Bottom" Padding="8" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">

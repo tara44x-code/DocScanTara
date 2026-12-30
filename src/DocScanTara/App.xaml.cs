@@ -29,6 +29,7 @@ public partial class App : Application
             return;
         }
 
+        Views.Theme.Apply(AppServices.Settings.DarkTheme);
         var w = new Views.MainWindow();
         MainWindow = w;
         w.Show();

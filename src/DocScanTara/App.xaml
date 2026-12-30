@@ -21,6 +21,18 @@
         <SolidColorBrush x:Key="SuccessSoft" Color="#E9F8EF"/>
         <SolidColorBrush x:Key="Warning" Color="#D97706"/>
         <SolidColorBrush x:Key="WarningSoft" Color="#FEF4E6"/>
+        <SolidColorBrush x:Key="Subtle" Color="#F7F9FC"/>
+        <SolidColorBrush x:Key="Canvas" Color="#EEF1F6"/>
+        <SolidColorBrush x:Key="Divider" Color="#EEF1F5"/>
+        <SolidColorBrush x:Key="Placeholder" Color="#B6BFCC"/>
+        <SolidColorBrush x:Key="NavText" Color="#4B5563"/>
+        <SolidColorBrush x:Key="Overlay" Color="#0F172A"/>
+        <SolidColorBrush x:Key="DangerBorder" Color="#F5C2C2"/>
+        <SolidColorBrush x:Key="InputHover" Color="#9AA6B8"/>
+        <SolidColorBrush x:Key="Track" Color="#E5E9F0"/>
+        <SolidColorBrush x:Key="PurpleSoft" Color="#F1ECFE"/>
+        <SolidColorBrush x:Key="Purple" Color="#7C3AED"/>
+        <SolidColorBrush x:Key="OnPrimaryMuted" Color="#DDE8F3"/>
 
         <!-- خط الأيقونات المدمج بويندوز 10/11 -->
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -49,7 +61,7 @@
                         <Grid SnapsToDevicePixels="True">
                             <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Border x:Name="Overlay" CornerRadius="8" Background="#0F172A" Opacity="0"/>
+                            <Border x:Name="Overlay" CornerRadius="8" Background="{StaticResource Overlay}" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Grid>
@@ -81,7 +93,7 @@
 
         <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Foreground" Value="{StaticResource Danger}"/>
-            <Setter Property="BorderBrush" Value="#F5C2C2"/>
+            <Setter Property="BorderBrush" Value="{StaticResource DangerBorder}"/>
         </Style>
 
         <!-- زر شفاف (شريط الأدوات) -->
@@ -103,6 +115,8 @@
             <Setter Property="MinHeight" Value="34"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="CaretBrush" Value="{StaticResource TextMain}"/>
+            <Setter Property="SelectionBrush" Value="{StaticResource PrimaryLight}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
@@ -114,14 +128,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#9AA6B8"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource InputHover}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Primary}"/>
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
                             </Trigger>
                             <Trigger Property="IsReadOnly" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Subtle}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -153,6 +167,19 @@
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
         </Style>
 
+        <Style TargetType="TreeView">
+            <Setter Property="Background" Value="{StaticResource Surface}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+        </Style>
+        <Style TargetType="TreeViewItem">
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+        </Style>
+        <Style TargetType="ListBox">
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+        </Style>
+        <Style TargetType="ScrollViewer">
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+        </Style>
         <Style TargetType="DatePicker">
             <Setter Property="MinHeight" Value="34"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -161,7 +188,7 @@
 
         <Style TargetType="ProgressBar">
             <Setter Property="Foreground" Value="{StaticResource Primary}"/>
-            <Setter Property="Background" Value="#E5E9F0"/>
+            <Setter Property="Background" Value="{StaticResource Track}"/>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
 
@@ -171,15 +198,15 @@
             <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="RowBackground" Value="{StaticResource Surface}"/>
-            <Setter Property="AlternatingRowBackground" Value="#FAFBFD"/>
+            <Setter Property="AlternatingRowBackground" Value="{StaticResource Subtle}"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#EEF1F5"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Divider}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="RowHeight" Value="36"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
         </Style>
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#F7F9FC"/>
+            <Setter Property="Background" Value="{StaticResource Subtle}"/>
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Padding" Value="10,9"/>
@@ -262,10 +289,10 @@
         </Style>
 
         <DataTemplate x:Key="ThumbTemplate">
-            <Border Width="150" Padding="8" Background="White" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1">
+            <Border Width="150" Padding="8" Background="{StaticResource Surface}" CornerRadius="8" BorderBrush="{StaticResource Border}" BorderThickness="1">
                 <StackPanel>
                     <Grid Height="190">
-                        <Border Background="#F3F5F8" CornerRadius="4"/>
+                        <Border Background="{StaticResource Canvas}" CornerRadius="4"/>
                         <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <Border Visibility="{Binding PdfBadge}" Background="{StaticResource Danger}" CornerRadius="4"
                                 Padding="5,1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4">

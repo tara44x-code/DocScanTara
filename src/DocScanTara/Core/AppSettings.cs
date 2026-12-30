@@ -17,6 +17,7 @@ public sealed class AppSettings
     public string BackupFolder { get; set; } = "";
     public double StoreFieldsWidth { get; set; } = 360;
     public int ImportGroupMode { get; set; }
+    public bool DarkTheme { get; set; }
     public int LastProfileIndex { get; set; }
     public List<ScanProfile> Profiles { get; set; } = new()
     {

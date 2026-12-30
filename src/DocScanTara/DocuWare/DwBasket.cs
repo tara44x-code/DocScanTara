@@ -81,39 +81,49 @@ public sealed partial class DwBasket
 
     // ----------------------------------------------------------------- الإضافة
     /// <summary>يضيف وثيقة واحدة للسلة من ملف أو أكثر (أكثر من ملف = تُدمج كصفحات TIFF).</summary>
-    public BasketDocument Add(IReadOnlyList<string> sourceFiles, bool moveSource)
+    public BasketDocument Add(IReadOnlyList<string> sourceFiles, bool moveSource) => Add(sourceFiles, moveSource, mergeIntoOne: true);
+
+    /// <summary>
+    /// يضيف كتاب واحد للسلة.
+    /// mergeIntoOne = true: الملفات صفحات كتاب واحد (مسح ضوئي) وتندمج بملف TIFF واحد.
+    /// mergeIntoOne = false: الملف الأول هو الكتاب والباقي مرفقاته، وكل واحد يبقى ملف مستقل
+    /// (حتى لما تفتح الكتاب بعدين تعرف وين الكتاب ووين مرفقاته، ويقبل PDF ويا الصور).
+    /// </summary>
+    public BasketDocument Add(IReadOnlyList<string> sourceFiles, bool moveSource, bool mergeIntoOne)
     {
         if (sourceFiles.Count == 0) throw new ArgumentException("لا توجد ملفات");
         var (n, e) = NextNumber();
         string baseName = $"D{n:D4}{e:D3}";
         string descriptorName = $"DOCU{n:D4}.{e:D3}";
-        string imagePath;
+        var images = new List<string>();
 
-        if (sourceFiles.Count == 1)
+        if (sourceFiles.Count == 1 || !mergeIntoOne || sourceFiles.Any(ImageTools.IsPdf))
         {
-            var src = sourceFiles[0];
-            var ext = ImageTools.HasKnownExtension(src) ? Path.GetExtension(src) : ImageTools.Sniff(src) ?? Path.GetExtension(src);
-            imagePath = Path.Combine(Folder, baseName + MapExtension(ext));
-            if (moveSource) File.Move(src, imagePath); else File.Copy(src, imagePath);
+            for (int i = 0; i < sourceFiles.Count; i++)
+            {
+                var src = sourceFiles[i];
+                var ext = ImageTools.HasKnownExtension(src) ? Path.GetExtension(src) : ImageTools.Sniff(src) ?? Path.GetExtension(src);
+                var dst = Path.Combine(Folder, baseName + (i == 0 ? "" : $"_{i + 1}") + MapExtension(ext));
+                if (moveSource) File.Move(src, dst); else File.Copy(src, dst);
+                images.Add(dst);
+            }
         }
         else
         {
-            if (sourceFiles.Any(ImageTools.IsPdf))
-                throw new InvalidOperationException("لا يمكن دمج ملفات PDF مع صور في كتاب واحد. أضف كل PDF ككتاب مستقل.");
-            imagePath = Path.Combine(Folder, baseName + ".DWTiff");
-            ImageTools.SaveMultiPageTiff(sourceFiles, imagePath);
+            var dst = Path.Combine(Folder, baseName + ".DWTiff");
+            ImageTools.SaveMultiPageTiff(sourceFiles, dst);
             if (moveSource) foreach (var f in sourceFiles) TryDelete(f);
+            images.Add(dst);
         }
 
-        int pages = ImageTools.PageCount(imagePath);
         var descriptorPath = Path.Combine(Folder, descriptorName);
-        WriteDescriptor(descriptorPath, descriptorName, imagePath, pages, fields: null);
+        WriteDescriptor(descriptorPath, descriptorName, images, fields: null);
         AppendOrder(descriptorName);
 
         return new BasketDocument
         {
             DescriptorPath = descriptorPath,
-            ImageFiles = new() { imagePath },
+            ImageFiles = images,
             Created = DateTime.Now,
         };
     }
@@ -138,15 +148,16 @@ public sealed partial class DwBasket
     /// يكتب بطاقة DWDocument بنفس هيكل DocuWare. إذا fields ليست null تنكتب داخل FieldProperties
     /// (نستخدمها في الأرشيف حتى تكون كل وثيقة مؤرشفة قابلة للنقل لاحقاً).
     /// </summary>
-    public static void WriteDescriptor(string descriptorPath, string basketFileName, string imagePath, int pages,
+    public static void WriteDescriptor(string descriptorPath, string basketFileName, IReadOnlyList<string> imagePaths,
         IEnumerable<(string Name, string Value)>? fields)
     {
-        var info = new FileInfo(imagePath);
+        // كل ملف = جزء: الأول الكتاب، والباقي مرفقاته
+        var infos = imagePaths.Select(p => new FileInfo(p)).ToList();
+        var pageCounts = imagePaths.Select(p => Math.Max(1, ImageTools.PageCount(p))).ToList();
         string thumbHex = "";
-        int tw = 0, th = 0;
         try
         {
-            var px = ImageTools.MakeThumbnailBgr24(imagePath, 64, out tw, out th);
+            var px = ImageTools.MakeThumbnailBgr24(imagePaths[0], 64, out var tw, out var th);
             var header = new int[] { 32, tw, th, 24, (int)Crc32.HashToUInt32(px), 0, (int)Crc32.HashToUInt32(px), px.Length };
             var all = new byte[32 + px.Length];
             Buffer.BlockCopy(header, 0, all, 0, 32);
@@ -158,7 +169,6 @@ public sealed partial class DwBasket
         var now = DateTime.Now;
         uint dwDate = (uint)((now.Year << 16) | (now.Month << 8) | now.Day);
         uint dwTime = (uint)((now.Hour << 24) | (now.Minute << 16) | (now.Second << 8) | (now.Millisecond / 10));
-        uint checksum = Crc32.HashToUInt32(File.ReadAllBytes(imagePath));
 
         var settings = new XmlWriterSettings
         {
@@ -174,15 +184,19 @@ public sealed partial class DwBasket
 
         w.WriteStartElement("FileInfos");
         w.WriteStartElement("ImageInfos");
-        w.WriteStartElement("ImageInfo");
-        w.WriteAttributeString("id", "0,0,0");
-        w.WriteAttributeString("nPages", pages > 1 ? pages.ToString() : "0");
-        w.WriteStartElement("FileInfo");
-        w.WriteAttributeString("fileName", info.FullName);
-        w.WriteAttributeString("dwFileName", info.Name);
-        w.WriteAttributeString("type", "normal");
-        w.WriteAttributeString("length", info.Length.ToString());
-        w.WriteEndElement(); w.WriteEndElement(); w.WriteEndElement(); // FileInfo, ImageInfo, ImageInfos
+        for (int i = 0; i < infos.Count; i++)
+        {
+            w.WriteStartElement("ImageInfo");
+            w.WriteAttributeString("id", $"{i},0,0");
+            w.WriteAttributeString("nPages", pageCounts[i] > 1 ? pageCounts[i].ToString() : "0");
+            w.WriteStartElement("FileInfo");
+            w.WriteAttributeString("fileName", infos[i].FullName);
+            w.WriteAttributeString("dwFileName", infos[i].Name);
+            w.WriteAttributeString("type", "normal");
+            w.WriteAttributeString("length", infos[i].Length.ToString());
+            w.WriteEndElement(); w.WriteEndElement();
+        }
+        w.WriteEndElement(); // ImageInfos
 
         if (thumbHex.Length > 0)
         {
@@ -229,40 +243,45 @@ public sealed partial class DwBasket
         w.WriteEndElement(); // FieldProperties
         w.WriteEndElement(); // Metadata
 
-        for (int p = 0; p < Math.Max(1, pages); p++)
+        int pageNo = 0;
+        for (int i = 0; i < infos.Count; i++)
         {
-            w.WriteStartElement("Page");
-            w.WriteAttributeString("number", p.ToString());
-            w.WriteStartElement("Rendition");
-            w.WriteAttributeString("type", "original");
-            w.WriteStartElement("Content");
-            w.WriteAttributeString("id", "0,0,0");
-            w.WriteAttributeString("pageNumberInFile", p.ToString());
-            w.WriteEndElement();
-            if (p == 0)
+            uint checksum = Crc32.HashToUInt32(File.ReadAllBytes(infos[i].FullName));
+            for (int p = 0; p < pageCounts[i]; p++, pageNo++)
             {
-                w.WriteStartElement("Annotation");
-                w.WriteAttributeString("UpdateStatus", "Inserted");
-                w.WriteStartElement("DW4CheckSum");
-                w.WriteAttributeString("dwCheckSum", checksum.ToString());
-                w.WriteAttributeString("dwDate", dwDate.ToString());
-                w.WriteAttributeString("dwTime", dwTime.ToString());
-                w.WriteAttributeString("dwImageSize", info.Length.ToString());
-                w.WriteAttributeString("dwSource", "0");
-                w.WriteAttributeString("source", "");
-                w.WriteEndElement(); w.WriteEndElement();
-            }
-            w.WriteEndElement(); // Rendition original
-            if (p == 0 && thumbHex.Length > 0)
-            {
+                w.WriteStartElement("Page");
+                w.WriteAttributeString("number", pageNo.ToString());
                 w.WriteStartElement("Rendition");
-                w.WriteAttributeString("type", "thumbnail");
+                w.WriteAttributeString("type", "original");
                 w.WriteStartElement("Content");
-                w.WriteAttributeString("id", "0,0,3");
-                w.WriteAttributeString("pageNumberInFile", "0");
-                w.WriteEndElement(); w.WriteEndElement();
+                w.WriteAttributeString("id", $"{i},0,0");
+                w.WriteAttributeString("pageNumberInFile", p.ToString());
+                w.WriteEndElement();
+                if (p == 0)
+                {
+                    w.WriteStartElement("Annotation");
+                    w.WriteAttributeString("UpdateStatus", "Inserted");
+                    w.WriteStartElement("DW4CheckSum");
+                    w.WriteAttributeString("dwCheckSum", checksum.ToString());
+                    w.WriteAttributeString("dwDate", dwDate.ToString());
+                    w.WriteAttributeString("dwTime", dwTime.ToString());
+                    w.WriteAttributeString("dwImageSize", infos[i].Length.ToString());
+                    w.WriteAttributeString("dwSource", "0");
+                    w.WriteAttributeString("source", "");
+                    w.WriteEndElement(); w.WriteEndElement();
+                }
+                w.WriteEndElement(); // Rendition original
+                if (pageNo == 0 && thumbHex.Length > 0)
+                {
+                    w.WriteStartElement("Rendition");
+                    w.WriteAttributeString("type", "thumbnail");
+                    w.WriteStartElement("Content");
+                    w.WriteAttributeString("id", "0,0,3");
+                    w.WriteAttributeString("pageNumberInFile", "0");
+                    w.WriteEndElement(); w.WriteEndElement();
+                }
+                w.WriteEndElement(); // Page
             }
-            w.WriteEndElement(); // Page
         }
         w.WriteEndElement(); // Section
         w.WriteEndElement(); // DWDocument
@@ -285,7 +304,7 @@ public sealed partial class DwBasket
         throw new InvalidOperationException("السلة ممتلئة");
     }
 
-    bool ImageExists(int n, int e) => Directory.EnumerateFiles(Folder, $"D{n:D4}{e:D3}.*").Any();
+    bool ImageExists(int n, int e) => Directory.EnumerateFiles(Folder, $"D{n:D4}{e:D3}*").Any();
 
     static string MapExtension(string ext) => ext.ToLowerInvariant() switch
     {

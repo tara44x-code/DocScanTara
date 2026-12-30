@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         UserText.Text = Environment.UserName;
 
         BuildNav();
+        UpdateThemeButton();
         AppServices.BasketsChanged += () => Dispatcher.BeginInvoke(new Action(UpdateBadges));
         Loaded += (_, _) => UpdateBadges();
     }
@@ -119,6 +120,48 @@ public partial class MainWindow : Window
         if (t.Page == Page.Search) SearchPage.SelectCabinet(t.CabinetId);
         if (t.Page == Page.Basket) BasketPage.SelectCabinet(t.CabinetId, t.Old);
         if (_pages[(int)t.Page] is IPage page) page.OnShown();
+    }
+
+    // ------------------------------------------------------------------ شريط الأدوات
+    void ScanSingle_Click(object sender, RoutedEventArgs e) => ShowScanMenu((Button)sender, batch: false);
+    void ScanBatch_Click(object sender, RoutedEventArgs e) => ShowScanMenu((Button)sender, batch: true);
+
+    /// <summary>قائمة صغيرة: وجه واحد لو وجهين.</summary>
+    void ShowScanMenu(Button owner, bool batch)
+    {
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft, PlacementTarget = owner, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var one = new MenuItem { Header = batch ? "مجموعة — وجه واحد" : "مفرد — وجه واحد", FontWeight = FontWeights.SemiBold };
+        one.Click += (_, _) => StartScan(batch, duplex: false);
+        var two = new MenuItem { Header = batch ? "مجموعة — وجهين" : "مفرد — وجهين", FontWeight = FontWeights.SemiBold };
+        two.Click += (_, _) => StartScan(batch, duplex: true);
+        menu.Items.Add(one);
+        menu.Items.Add(two);
+        menu.IsOpen = true;
+    }
+
+    void StartScan(bool batch, bool duplex)
+    {
+        GoTo(Page.Scan);
+        ScanPage.QuickScan(batch, duplex);
+    }
+
+    void Import_Click(object sender, RoutedEventArgs e) => GoTo(Page.Import);
+    void Store_Click(object sender, RoutedEventArgs e) => GoTo(Page.Basket);
+    void Search_Click(object sender, RoutedEventArgs e) => GoTo(Page.Search);
+    void Settings_Click(object sender, RoutedEventArgs e) => GoTo(Page.Settings);
+
+    void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        Theme.Apply(!Theme.IsDark);
+        AppServices.Settings.DarkTheme = Theme.IsDark;
+        AppServices.Settings.Save();
+        UpdateThemeButton();
+    }
+
+    void UpdateThemeButton()
+    {
+        ThemeGlyph.Text = Theme.IsDark ? "\uE706" : "\uE708"; // شمس / قمر
+        ThemeText.Text = Theme.IsDark ? "فاتح" : "داكن";
     }
 
     /// <summary>عدد الكتب بانتظار الحفظ بكل سلة (الرقم الأحمر).</summary>

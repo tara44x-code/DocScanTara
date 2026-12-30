@@ -140,7 +140,7 @@ public partial class BasketView : UserControl, IPage
                 File.Copy(f, c);
                 return c;
             }).ToList();
-            var merged = await Task.Run(() => basket.Add(copies, moveSource: true));
+            var merged = await Task.Run(() => basket.Add(copies, moveSource: true, mergeIntoOne: false));
             foreach (var d in docs)
             {
                 AppServices.Store.Db.RetargetBasketRef(d.DescriptorPath, merged.DescriptorPath);
@@ -171,7 +171,7 @@ public partial class BasketView : UserControl, IPage
         if (MessageBox.Show($"نقل {docs.Count} كتاب إلى {target.Name}؟", "نقل", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         var from = AppServices.BasketFor(cab, Old);
         var groups = docs.Select(d => d.ImageFiles.ToList()).ToList();
-        var (_, errors) = await Workflow.SendToBasketAsync(target, groups, moveSource: false, old: Old);
+        var (_, errors) = await Workflow.SendToBasketAsync(target, groups, moveSource: false, old: Old, mergeIntoOne: false);
         if (errors.Count == 0)
             foreach (var d in docs)
             {

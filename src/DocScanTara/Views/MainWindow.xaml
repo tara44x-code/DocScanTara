@@ -17,7 +17,7 @@
                         <Grid Margin="0,2">
                             <Border x:Name="Bd" CornerRadius="8" Background="Transparent" Padding="12,10">
                                 <ContentPresenter x:Name="Content" ContentSource="Header"
-                                                  TextElement.Foreground="#4B5563" TextElement.FontSize="14.5"/>
+                                                  TextElement.Foreground="{StaticResource NavText}" TextElement.FontSize="14.5"/>
                             </Border>
                             <Border x:Name="Pill" Width="4" CornerRadius="2" Background="{StaticResource Primary}"
                                     HorizontalAlignment="Left" Margin="0,8" Visibility="Collapsed"/>
@@ -48,6 +48,12 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- زر شريط الأدوات: أيقونة وتحتها اسمه، حتى تعرف كل زر شنو يسوي -->
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="MinWidth" Value="78"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Margin" Value="1,0"/>
         </Style>
     </Window.Resources>
 
@@ -97,7 +103,61 @@
         </Border>
 
         <!-- المحتوى -->
-        <Grid Grid.Column="1" Margin="20,16,20,12">
+        <DockPanel Grid.Column="1">
+        <!-- شريط الأدوات -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="10,4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ThemeButton" Style="{StaticResource ToolButton}" Click="Theme_Click" ToolTip="تبديل الواجهة بين الفاتح (أبيض) والداكن (أسود)">
+                        <StackPanel>
+                            <TextBlock x:Name="ThemeGlyph" Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="ThemeText" Text="داكن" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <WrapPanel>
+                    <Button Style="{StaticResource ToolButton}" Click="ScanSingle_Click" ToolTip="مسح كتاب واحد (ورقة أو أكثر). يسألك: وجه واحد لو وجهين">
+                        <StackPanel>
+                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="مسح مفرد ▾" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="ScanBatch_Click" ToolTip="مسح رزمة كتب مرة وحدة من التغذية. يسألك: وجه واحد لو وجهين">
+                        <StackPanel>
+                            <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="مسح مجموعة ▾" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Background="{StaticResource Border}" Margin="6,6"/>
+                    <Button Style="{StaticResource ToolButton}" Click="Import_Click" ToolTip="استيراد كتب من بارتشن أو مجلد، وفرز المؤرشف من غير المؤرشف">
+                        <StackPanel>
+                            <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
+                            <TextBlock Text="استيراد" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="Store_Click" ToolTip="الكتب اللي بالسلال بانتظار الحفظ: املي بياناتها واحفظها">
+                        <StackPanel>
+                            <TextBlock Text="&#xE74E;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
+                            <TextBlock Text="حفظ الكتب" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ToolButton}" Click="Search_Click" ToolTip="البحث بالأرشيف: رقم الكتاب، الموضوع، الجهة، التاريخ">
+                        <StackPanel>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
+                            <TextBlock Text="بحث" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Background="{StaticResource Border}" Margin="6,6"/>
+                    <Button Style="{StaticResource ToolButton}" Click="Settings_Click" ToolTip="الإعدادات: مكان الحفظ، الخزائن والحقول، النسخ الاحتياطي">
+                        <StackPanel>
+                            <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
+                            <TextBlock Text="الإعدادات" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+        <Grid Margin="20,12,20,12">
             <v:HomeView x:Name="HomePage"/>
             <v:ImportView x:Name="ImportPage" Visibility="Collapsed"/>
             <v:ScanView x:Name="ScanPage" Visibility="Collapsed"/>
@@ -105,5 +165,6 @@
             <v:SearchView x:Name="SearchPage" Visibility="Collapsed"/>
             <v:SettingsView x:Name="SettingsPage" Visibility="Collapsed"/>
         </Grid>
+        </DockPanel>
     </Grid>
 </Window>

@@ -13,25 +13,39 @@
                         <ComboBox x:Name="CabinetBox" Width="150"/>
                     </StackPanel>
                     <WrapPanel>
-                        <Button x:Name="SingleButton" Click="Single_Click" Style="{StaticResource PrimaryButton}" Padding="22,12">
+                        <!-- مسح مفرد -->
+                        <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
-                                    <TextBlock Text="مسح كتاب مفرد" FontSize="16"/>
+                                <StackPanel Orientation="Horizontal" Margin="2,0,0,6">
+                                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" Foreground="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="مسح مفرد" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="  — كتاب واحد" Foreground="{StaticResource Muted}"/>
                                 </StackPanel>
-                                <TextBlock Text="كل الصفحات = كتاب واحد" FontSize="12" Opacity="0.85"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="SingleOneButton" Content="وجه واحد" Style="{StaticResource PrimaryButton}" Click="SingleOne_Click" MinWidth="110"
+                                            ToolTip="يمسح الوجه الأول من كل ورقة"/>
+                                    <Button x:Name="SingleTwoButton" Content="وجهين" Style="{StaticResource PrimaryButton}" Click="SingleTwo_Click" MinWidth="110"
+                                            ToolTip="يمسح الوجه الأول والثاني من كل ورقة"/>
+                                </StackPanel>
                             </StackPanel>
-                        </Button>
-                        <Button x:Name="BatchButton" Click="Batch_Click" Style="{StaticResource PrimaryButton}" Padding="22,12">
+                        </Border>
+                        <!-- مسح مجموعة -->
+                        <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
-                                    <TextBlock Text="مسح مجموعة (رزمة)" FontSize="16"/>
+                                <StackPanel Orientation="Horizontal" Margin="2,0,0,6">
+                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" Foreground="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="مسح مجموعة" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Text="  — رزمة كتب" Foreground="{StaticResource Muted}"/>
                                 </StackPanel>
-                                <TextBlock Text="تتقسم لكتب حسب الإعداد بالأسفل" FontSize="12" Opacity="0.85"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BatchOneButton" Content="وجه واحد" Style="{StaticResource PrimaryButton}" Click="BatchOne_Click" MinWidth="110"
+                                            ToolTip="رزمة من التغذية، الوجه الأول فقط. تتقسم لكتب حسب الإعداد بالأسفل"/>
+                                    <Button x:Name="BatchTwoButton" Content="وجهين" Style="{StaticResource PrimaryButton}" Click="BatchTwo_Click" MinWidth="110"
+                                            ToolTip="رزمة من التغذية، الوجهين. تتقسم لكتب حسب الإعداد بالأسفل"/>
+                                </StackPanel>
                             </StackPanel>
-                        </Button>
-                        <Button x:Name="CancelButton" Content="إيقاف" Click="Cancel_Click" IsEnabled="False" Style="{StaticResource DangerButton}"/>
+                        </Border>
+                        <Button x:Name="CancelButton" Content="إيقاف" Click="Cancel_Click" IsEnabled="False" Style="{StaticResource DangerButton}" VerticalAlignment="Bottom"/>
                     </WrapPanel>
                 </DockPanel>
             </Border>

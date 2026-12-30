@@ -26,6 +26,8 @@ public partial class ImportView : UserControl, IPage
     int _pending;
     /// <summary>كل الملفات (صفحة صفحة). القائمة المعروضة (_items) هي الكتب بعد التجميع.</summary>
     readonly List<ThumbItem> _files = new();
+    /// <summary>كتب جمعتها إنت يدوياً: الأول الكتاب، والباقي مرفقاته.</summary>
+    readonly List<List<ThumbItem>> _manual = new();
     string _search = "";
     const int MaxFiles = 30000;
     const int ThumbModeLimit = 400;
@@ -151,6 +153,7 @@ public partial class ImportView : UserControl, IPage
         var ct = _cts.Token;
         _items.Clear();
         _files.Clear();
+        _manual.Clear();
         _dwBasketDirs.Clear();
         _dwDocs.Clear();
         _pending = 0;
@@ -340,20 +343,58 @@ public partial class ImportView : UserControl, IPage
     }
 
     // ------------------------------------------------------------------ تجميع الصفحات بكتب
-    readonly Dictionary<string, List<List<string>>> _dwDocs = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>كتاب DocuWare: صفحاته (ملفاته) + بياناته إذا لكيناها (رقم الكتاب، التاريخ...).</summary>
+    sealed record DwDoc(List<string> Images, string Fields);
 
-    /// <summary>وثائق سلة DocuWare: كل بطاقة DOCU = كتاب واحد بكل صفحاته.</summary>
-    List<List<string>> DocuWareDocsIn(string dir)
+    readonly Dictionary<string, List<DwDoc>> _dwDocs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// يدور بالمجلد على بطاقات DocuWare (ملفات XML تبدي بـ DWDocument)، بالسلة أو بمجلد حفظ الخزانة.
+    /// كل بطاقة = كتاب واحد بكل صفحاته، ونقرا منها بيانات الكتاب إذا موجودة.
+    /// </summary>
+    List<DwDoc> DocuWareDocsIn(string dir)
     {
         if (_dwDocs.TryGetValue(dir, out var list)) return list;
         list = new();
         try
         {
-            foreach (var d in new DwBasket(dir).List())
-                if (d.ImageFiles.Count > 0) list.Add(d.ImageFiles);
+            foreach (var f in Directory.EnumerateFiles(dir))
+            {
+                var fi = new FileInfo(f);
+                if (fi.Length < 20 || fi.Length > 8_000_000 || !LooksLikeDwXml(f)) continue;
+                try
+                {
+                    var x = System.Xml.Linq.XDocument.Load(f);
+                    var images = x.Descendants("ImageInfos").Descendants("FileInfo")
+                        .Select(e => (string?)e.Attribute("dwFileName") ?? Path.GetFileName((string?)e.Attribute("fileName") ?? ""))
+                        .Where(n => !string.IsNullOrEmpty(n))
+                        .Select(n => Path.Combine(dir, n))
+                        .Where(File.Exists)
+                        .ToList();
+                    var fields = x.Descendants("FieldProperties").Descendants()
+                        .Where(e => !e.HasElements && e.Value.Trim().Length > 0)
+                        .Select(e => e.Value.Trim())
+                        .Distinct()
+                        .ToList();
+                    if (images.Count > 0) list.Add(new DwDoc(images, string.Join("  •  ", fields)));
+                }
+                catch { /* بطاقة تالفة */ }
+            }
         }
         catch { }
         return _dwDocs[dir] = list;
+    }
+
+    static bool LooksLikeDwXml(string path)
+    {
+        try
+        {
+            var buf = new byte[96];
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 128);
+            int n = fs.Read(buf, 0, buf.Length);
+            return System.Text.Encoding.UTF8.GetString(buf, 0, n).Contains("<DWDocument", StringComparison.Ordinal);
+        }
+        catch { return false; }
     }
 
     void Group_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -370,15 +411,33 @@ public partial class ImportView : UserControl, IPage
         var groups = new List<List<ThumbItem>>();
         var used = new HashSet<ThumbItem>();
 
-        // ١) سلة DocuWare: الكتاب المتعدد الصفحات يبقى كتاب واحد (ما يتفرق)
+        // ٠) الكتب اللي جمعتها يدوياً (كتاب + مرفقاته)
+        var alive = new HashSet<ThumbItem>(_files);
+        _manual.RemoveAll(g => g.Count(alive.Contains) < 2);
+        foreach (var g in _manual)
+        {
+            var parts = g.Where(p => alive.Contains(p) && !used.Contains(p)).ToList();
+            if (parts.Count == 0) continue;
+            groups.Add(parts);
+            used.UnionWith(parts);
+        }
+
+        // ١) مجلدات DocuWare (السلة ومكان حفظ الخزانة): كل بطاقة = كتاب واحد بكل صفحاته، ووياه بياناته
         foreach (var dirGroup in _files.GroupBy(f => Path.GetDirectoryName(f.FilePath) ?? "", StringComparer.OrdinalIgnoreCase))
         {
-            if (!InDocuWareBasket(dirGroup.First().FilePath)) continue;
+            var sample = dirGroup.First().FilePath;
+            if (!InDocuWareBasket(sample) && DocuWareStorageOf(sample) == null) continue;
             var byPath = dirGroup.ToDictionary(f => f.FilePath, StringComparer.OrdinalIgnoreCase);
             foreach (var doc in DocuWareDocsIn(dirGroup.Key))
             {
-                var parts = doc.Select(p => byPath.GetValueOrDefault(p)).OfType<ThumbItem>().Where(p => !used.Contains(p)).ToList();
+                var parts = doc.Images.Select(p => byPath.GetValueOrDefault(p)).OfType<ThumbItem>().Where(p => !used.Contains(p)).ToList();
                 if (parts.Count == 0) continue;
+                if (doc.Fields.Length > 0)
+                    foreach (var p in parts)
+                    {
+                        p.Info = "DocuWare: " + doc.Fields;
+                        p.SearchKey = ArabicText.Normalize($"{p.Title} {p.Folder} {p.Info}");
+                    }
                 groups.Add(parts);
                 used.UnionWith(parts);
             }
@@ -436,17 +495,17 @@ public partial class ImportView : UserControl, IPage
         var book = new ThumbItem
         {
             FilePath = first.FilePath,
-            Title = $"{first.Title}  (+{parts.Count - 1})",
+            Title = $"{first.Title}  + {parts.Count - 1} مرفق",
             Folder = first.Folder,
             Modified = first.Modified,
-            SubTitle = $"كتاب من {parts.Count} ملف  •  {first.Modified:yyyy/MM/dd}",
+            SubTitle = $"كتاب + {parts.Count - 1} مرفقات  •  {first.Modified:yyyy/MM/dd}",
             Parts = parts,
         };
         book.Status = parts.FirstOrDefault(p => p.Status.State == FileState.New)?.Status
                       ?? parts.FirstOrDefault(p => p.Status.State == FileState.InBasket)?.Status
                       ?? first.Status;
         var info = parts.Select(p => p.Info).FirstOrDefault(i => i.Length > 0) ?? "";
-        book.Info = $"{parts.Count} ملف" + (info.Length > 0 ? "  •  " + info : "");
+        book.Info = $"كتاب + {parts.Count - 1} مرفقات" + (info.Length > 0 ? "  •  " + info : "");
         book.SearchKey = string.Join(" ", parts.Select(p => p.SearchKey));
         return book;
     }
@@ -531,6 +590,37 @@ public partial class ImportView : UserControl, IPage
 
     bool _searchAutoAll = true;
 
+    // ------------------------------------------------------------------ كتاب + مرفقاته (تجميع يدوي)
+    /// <summary>المحدد يصير كتاب واحد: أول واحد ضغطت عليه هو الكتاب، والباقي مرفقاته بنفس ترتيب الضغط.</summary>
+    void Attach_Click(object sender, RoutedEventArgs e)
+    {
+        var picked = FilesList.SelectedItems.Cast<ThumbItem>().ToList(); // بترتيب الضغط
+        var parts = picked.SelectMany(b => b.Parts.Count > 0 ? b.Parts : new List<ThumbItem> { b }).Distinct().ToList();
+        if (parts.Count < 2)
+        {
+            MessageBox.Show("اضغط على الكتاب أولاً، بعدها اضغط Ctrl ويا كل مرفق من مرفقاته، وبعدها اضغط \"كتاب + مرفقاته\".",
+                "كتاب + مرفقاته", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        foreach (var g in _manual) g.RemoveAll(parts.Contains);
+        _manual.Add(parts);
+        RebuildGroups();
+        var book = _items.FirstOrDefault(i => i.Parts.Count > 0 && i.Parts[0] == parts[0]);
+        if (book != null)
+        {
+            FilesList.SelectedItem = book;
+            FilesList.ScrollIntoView(book);
+        }
+    }
+
+    void Detach_Click(object sender, RoutedEventArgs e)
+    {
+        var picked = FilesList.SelectedItems.Cast<ThumbItem>().SelectMany(b => b.Parts).ToHashSet();
+        if (picked.Count == 0) return;
+        _manual.RemoveAll(g => g.Any(picked.Contains));
+        RebuildGroups();
+    }
+
     void ClearSearch_Click(object sender, RoutedEventArgs e)
     {
         SearchBox.Text = "";
@@ -606,14 +696,12 @@ public partial class ImportView : UserControl, IPage
         AppServices.Settings.Save();
 
         // كل كتاب = كل ملفاته (صفحاته) سوية
-        var groups = MergeBox.IsChecked == true
-            ? new List<List<string>> { selected.SelectMany(s => s.Files).ToList() }
-            : selected.Select(s => s.Files.ToList()).ToList();
+        var groups = selected.Select(s => s.Files.ToList()).ToList();
         var files = selected.SelectMany(s => s.Parts.Count > 0 ? s.Parts : new List<ThumbItem> { s }).ToList();
 
         IsEnabled = false;
         StatusText.Text = "جاري الإرسال...";
-        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, move, old);
+        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, move, old, mergeIntoOne: false);
         IsEnabled = true;
         Preview.Clear();
         await RecheckAsync(files);
@@ -701,8 +789,8 @@ public partial class ImportView : UserControl, IPage
     {
         var list = files.Where(f => File.Exists(f) && (DwBasket.SupportedExt.Contains(Path.GetExtension(f).ToLowerInvariant()) || ImageTools.Sniff(f) != null)).ToList();
         if (list.Count == 0) return;
-        var groups = MergeBox.IsChecked == true ? new List<List<string>> { list } : list.Select(f => new List<string> { f }).ToList();
-        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false, old);
+        var groups = list.Select(f => new List<string> { f }).ToList();
+        var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false, old, mergeIntoOne: false);
         Workflow.AskAndOpenStore(cab, docs, errors, old);
     }
 
@@ -761,6 +849,13 @@ public partial class ImportView : UserControl, IPage
                 mi.Click += async (_, _) => await SendSelectedAsync(cab, old);
                 menu.Items.Add(mi);
             }
+        menu.Items.Add(new Separator());
+        var attach = new MenuItem { Header = "اجمع المحدد: كتاب + مرفقاته" };
+        attach.Click += (s, e) => Attach_Click(s, e);
+        menu.Items.Add(attach);
+        var detach = new MenuItem { Header = "فك الكتاب عن مرفقاته" };
+        detach.Click += (s, e) => Detach_Click(s, e);
+        menu.Items.Add(detach);
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "تحديد الكل  (Ctrl+A)" };
         all.Click += (_, _) => FilesList.SelectAll();
