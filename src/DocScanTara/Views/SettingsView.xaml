@@ -62,7 +62,7 @@
                 <StackPanel>
                     <TextBlock Text="سجل العمليات" FontWeight="Bold" FontSize="15"/>
                     <DataGrid x:Name="AuditGrid" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="350" Margin="0,6,0,0"
-                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{StaticResource Surface}">
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{DynamicResource Surface}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="الوقت" Binding="{Binding At}"/>
                             <DataGridTextColumn Header="المستخدم" Binding="{Binding User}"/>

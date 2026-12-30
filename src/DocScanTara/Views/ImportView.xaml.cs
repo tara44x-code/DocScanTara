@@ -182,6 +182,7 @@ public partial class ImportView : UserControl, IPage
 
         try
         {
+            StatusText.ClearValue(TextBlock.ForegroundProperty);
             var progress = new Progress<int>(n => StatusText.Text = $"جاري قراءة المجلدات... لكيت {n:N0} ملف");
             var seen = new int[2]; // [0] كل الملفات، [1] المجلدات
             bool fromMemory = !rescan && st.ScannedFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
@@ -858,8 +859,7 @@ public partial class ImportView : UserControl, IPage
         Preview.Clear();
         await RecheckAsync(files);
 
-        Workflow.AskAndOpenStore(cab, docs, errors, old);
-        await RecheckAsync(files); // بعد الحفظ تنتقل لتبويب "مؤرشفة"
+        ReportQueued(cab, docs, errors, old);
     }
 
     // ------------------------------------------------------------------ مربعات الوارد / الصادر
@@ -943,7 +943,22 @@ public partial class ImportView : UserControl, IPage
         if (list.Count == 0) return;
         var groups = list.Select(f => new List<string> { f }).ToList();
         var (docs, errors) = await Workflow.SendToBasketAsync(cab, groups, moveSource: false, old, mergeIntoOne: false);
-        Workflow.AskAndOpenStore(cab, docs, errors, old);
+        ReportQueued(cab, docs, errors, old);
+    }
+
+    /// <summary>
+    /// بعد السحب للسلة ما نفتح نافذة الحفظ: تكدر تفرز وتسحب كتب ثانية للوارد/الصادر/القديم،
+    /// ولما تخلص تضغط "حفظ الكتب" أو تفتح السلة.
+    /// </summary>
+    void ReportQueued(CabinetDefinition cab, List<BasketDocument> docs, List<string> errors, bool old)
+    {
+        if (errors.Count > 0)
+            MessageBox.Show(Window.GetWindow(this), "بعض الملفات ما انضافت:\n" + string.Join("\n", errors.Take(15)), "تنبيه",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (docs.Count == 0) return;
+        var name = AppServices.BasketName(cab, old);
+        StatusText.Text = $"✓ انضاف {docs.Count} كتاب لسلة {name} (بالسلة هسه: {AppServices.BasketCount(cab, old)}). كمّل الفرز، ولما تخلص اضغط \"حفظ الكتب\".";
+        StatusText.SetResourceReference(TextBlock.ForegroundProperty, "Success");
     }
 
     // ------------------------------------------------------------------ السحب من القائمة

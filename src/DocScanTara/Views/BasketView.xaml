@@ -37,7 +37,7 @@
                      ItemTemplate="{StaticResource ThumbTemplate}" ItemContainerStyle="{StaticResource ThumbItemStyle}" BorderThickness="0" ItemsPanel="{StaticResource WrapPanelTemplate}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      SelectionChanged="DocsList_SelectionChanged" MouseDoubleClick="DocsList_MouseDoubleClick" Background="Transparent"/>
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Border}"/>
             <v:PageViewer x:Name="Preview" Grid.Column="2"/>
         </Grid>
     </DockPanel>

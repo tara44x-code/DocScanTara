@@ -5,7 +5,7 @@
         Title="Doc Scan Tara — منظومة أرشفة الوثائق" Height="800" Width="1280" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Icon="/Assets/app.ico"
         FlowDirection="RightToLeft" FontFamily="Segoe UI, Tahoma" FontSize="14"
-        Foreground="{StaticResource TextMain}" Background="{StaticResource Back}">
+        Foreground="{DynamicResource TextMain}" Background="{DynamicResource Back}">
     <Window.Resources>
         <!-- عنصر القائمة الجانبية -->
         <Style x:Key="NavTab" TargetType="TabItem">
@@ -17,18 +17,18 @@
                         <Grid Margin="0,2">
                             <Border x:Name="Bd" CornerRadius="8" Background="Transparent" Padding="12,10">
                                 <ContentPresenter x:Name="Content" ContentSource="Header"
-                                                  TextElement.Foreground="{StaticResource NavText}" TextElement.FontSize="14.5"/>
+                                                  TextElement.Foreground="{DynamicResource NavText}" TextElement.FontSize="14.5"/>
                             </Border>
-                            <Border x:Name="Pill" Width="4" CornerRadius="2" Background="{StaticResource Primary}"
+                            <Border x:Name="Pill" Width="4" CornerRadius="2" Background="{DynamicResource Primary}"
                                     HorizontalAlignment="Left" Margin="0,8" Visibility="Collapsed"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/>
-                                <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource Primary}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter TargetName="Content" Property="TextElement.Foreground" Value="{DynamicResource Primary}"/>
                                 <Setter TargetName="Content" Property="TextElement.FontWeight" Value="SemiBold"/>
                                 <Setter TargetName="Pill" Property="Visibility" Value="Visible"/>
                             </Trigger>
@@ -64,27 +64,27 @@
         </Grid.ColumnDefinitions>
 
         <!-- القائمة الجانبية -->
-        <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,0">
                 <!-- الشعار -->
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,18,4,12">
                     <Image Source="/Assets/logo.png" Width="42" Height="42" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="Doc Scan Tara" FontSize="17" FontWeight="Bold" FlowDirection="LeftToRight" HorizontalAlignment="Right"/>
-                        <TextBlock Text="منظومة أرشفة الوثائق" FontSize="12" Foreground="{StaticResource Muted}"/>
+                        <TextBlock Text="منظومة أرشفة الوثائق" FontSize="12" Foreground="{DynamicResource Muted}"/>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- أسفل القائمة -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="4,10,4,16">
-                    <Border Height="1" Background="{StaticResource Border}" Margin="0,0,0,12"/>
+                    <Border Height="1" Background="{DynamicResource Border}" Margin="0,0,0,12"/>
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="32" Height="32" CornerRadius="16" Background="{StaticResource AccentSoft}">
-                            <TextBlock Text="&#xE77B;" Style="{StaticResource Glyph}" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                        <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource AccentSoft}">
+                            <TextBlock Text="&#xE77B;" Style="{StaticResource Glyph}" Foreground="{DynamicResource Primary}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="UserText" FontWeight="SemiBold" FontSize="13"/>
-                            <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="11"/>
+                            <TextBlock x:Name="VersionText" Foreground="{DynamicResource Muted}" FontSize="11"/>
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
@@ -105,11 +105,11 @@
         <!-- المحتوى -->
         <DockPanel Grid.Column="1">
         <!-- شريط الأدوات -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="10,4">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="10,4">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <TextBlock x:Name="IndexStatusText" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="320"
-                               TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="12"/>
+                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="12"/>
                     <Button x:Name="ThemeButton" Style="{StaticResource ToolButton}" Click="Theme_Click" ToolTip="تبديل الواجهة بين الفاتح (أبيض) والداكن (أسود)">
                         <StackPanel>
                             <TextBlock x:Name="ThemeGlyph" Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
@@ -120,17 +120,17 @@
                 <WrapPanel>
                     <Button Style="{StaticResource ToolButton}" Click="ScanSingle_Click" ToolTip="مسح كتاب واحد (ورقة أو أكثر). يسألك: وجه واحد لو وجهين">
                         <StackPanel>
-                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Primary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="مسح مفرد ▾" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource ToolButton}" Click="ScanBatch_Click" ToolTip="مسح رزمة كتب مرة وحدة من التغذية. يسألك: وجه واحد لو وجهين">
                         <StackPanel>
-                            <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Primary}" HorizontalAlignment="Center"/>
                             <TextBlock Text="مسح مجموعة ▾" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Border Width="1" Background="{StaticResource Border}" Margin="6,6"/>
+                    <Border Width="1" Background="{DynamicResource Border}" Margin="6,6"/>
                     <Button Style="{StaticResource ToolButton}" Click="Import_Click" ToolTip="استيراد كتب من بارتشن أو مجلد، وفرز المؤرشف من غير المؤرشف">
                         <StackPanel>
                             <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>
@@ -149,7 +149,7 @@
                             <TextBlock Text="بحث" FontSize="11.5" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Border Width="1" Background="{StaticResource Border}" Margin="6,6"/>
+                    <Border Width="1" Background="{DynamicResource Border}" Margin="6,6"/>
                     <Button Style="{StaticResource ToolButton}" Click="Settings_Click" ToolTip="الإعدادات: مكان الحفظ، الخزائن والحقول، النسخ الاحتياطي">
                         <StackPanel>
                             <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>

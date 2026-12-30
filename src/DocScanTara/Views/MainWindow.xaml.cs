@@ -30,8 +30,12 @@ public partial class MainWindow : Window
         AppServices.BasketsChanged += () => Dispatcher.BeginInvoke(new Action(UpdateBadges));
         AppServices.DocuWareIndexed += msg => Dispatcher.BeginInvoke(new Action(() =>
         {
-            IndexStatusText.Text = msg.Split('\n')[0];
+            var lines = msg.Split('\n');
+            IndexStatusText.Text = lines[0] + (lines.Length > 1 ? "  ⚠" : "");
             IndexStatusText.ToolTip = msg;
+            IndexStatusText.SetResourceReference(TextBlock.ForegroundProperty, lines.Length > 1 ? "Warning" : "Muted");
+            if (lines.Length > 1)
+                MessageBox.Show(this, msg, "أرشيف DocuWare", MessageBoxButton.OK, MessageBoxImage.Information);
             if (SearchPage.IsVisible) SearchPage.OnShown();
         }));
         Loaded += (_, _) =>

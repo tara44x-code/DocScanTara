@@ -61,7 +61,10 @@ public partial class SearchView : UserControl, IPage
             {
                 Id = AllId,
                 Name = "الاثنين معاً",
-                Fields = AppServices.Cabinets.SelectMany(c => c.Fields).GroupBy(f => f.Key).Select(g => g.First()).ToList(),
+                // الجهة الوارد منها والجهة الصادر منها = حقل واحد "الجهة" يدور بالاثنين
+                Fields = AppServices.Cabinets.SelectMany(c => c.Fields).GroupBy(f => Role(f.Key)).Select(g => g.Count() > 1 && g.Select(f => f.Key).Distinct().Count() > 1
+                    ? new FieldDefinition { Key = g.Key, Label = "الجهة (الوارد منها / الصادر منها)", Type = g.First().Type }
+                    : g.First()).ToList(),
             });
         }
         ScopePanel.Children.Clear();
@@ -84,6 +87,13 @@ public partial class SearchView : UserControl, IPage
     }
 
     CabinetDefinition? Cab => _cab;
+
+    /// <summary>دور الحقل: كل حقول الجهة (الوارد منها/الصادر منها/الموجه إليها) دورها "ENTITY".</summary>
+    static string Role(string key) => key.EndsWith("ENTITY", StringComparison.OrdinalIgnoreCase) ? "ENTITY" : key;
+
+    /// <summary>اسم الحقل بخزانة معينة لنفس الدور (مثلاً ENTITY ← FROM_ENTITY بالوارد و TO_ENTITY بالصادر).</summary>
+    static string? KeyIn(CabinetDefinition cab, string key) =>
+        cab.Fields.FirstOrDefault(f => f.Key == key)?.Key ?? cab.Fields.FirstOrDefault(f => Role(f.Key) == Role(key))?.Key;
     bool IsAll => _cab?.Id == AllId;
     static string CabName(string id) => AppServices.Cabinets.FirstOrDefault(c => c.Id == id)?.Name ?? id;
 
@@ -223,12 +233,14 @@ public partial class SearchView : UserControl, IPage
         bool truncated = false;
         foreach (var t in targets)
         {
-            var keys = t.Fields.Select(f => f.Key).ToHashSet();
             // بـ "و": إذا مليت حقل ما موجود بهاي الخزانة نتخطاها. بـ "أو": نبحث بالحقول الموجودة بس
-            if (!or && filters.Keys.Concat(ranges.Keys).Any(k => !keys.Contains(k))) continue;
+            if (!or && filters.Keys.Concat(ranges.Keys).Any(k => KeyIn(t, k) == null)) continue;
             var q = new ArchiveDb.SearchQuery { Cabinet = t.Id, FreeText = FreeTextBox.Text, Or = or, StoredFrom = storedFrom, StoredTo = storedTo };
-            foreach (var kv in filters.Where(kv => keys.Contains(kv.Key))) q.Contains[kv.Key] = kv.Value;
-            foreach (var kv in ranges.Where(kv => keys.Contains(kv.Key))) q.DateRanges[kv.Key] = kv.Value;
+            foreach (var kv in filters) if (KeyIn(t, kv.Key) is { } fk) q.Contains[fk] = kv.Value;
+            // رقم الكتاب يندور هم بالمرفقات: يطلع الكتاب نفسه + الكتب اللي هو مرفق بيها
+            if (AttachBox.IsChecked == true && q.Contains.ContainsKey("DOC_NO") && t.Fields.Any(f => f.Key == "ATTACHMENTS"))
+                q.AlsoIn["DOC_NO"] = new[] { "ATTACHMENTS" };
+            foreach (var kv in ranges) if (KeyIn(t, kv.Key) is { } rk) q.DateRanges[rk] = kv.Value;
             if (or && filters.Count + ranges.Count > 0 && q.Contains.Count + q.DateRanges.Count == 0) continue;
             var found = AppServices.Store.Db.Search(q);
             truncated |= found.Count >= q.Limit;
@@ -242,7 +254,8 @@ public partial class SearchView : UserControl, IPage
             var sort = new Dictionary<string, string>();
             foreach (var f in cab.Fields)
             {
-                var raw = d[f.Key];
+                var dc = AppServices.Cabinets.FirstOrDefault(c => c.Id == d.CabinetId);
+                var raw = d[(dc != null ? KeyIn(dc, f.Key) : null) ?? f.Key];
                 display[f.Key] = f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(raw) : raw;
                 var norm = ArabicText.Normalize(raw);
                 sort[f.Key] = norm.Length > 0 && norm.All(char.IsDigit) ? norm.PadLeft(15, '0') : norm;
@@ -268,6 +281,8 @@ public partial class SearchView : UserControl, IPage
             await Preview.LoadAsync(ArchiveStore.Files(row.Doc).Where(File.Exists).ToList());
     }
 
+    void OpenSelected_Click(object sender, RoutedEventArgs e) => Results_MouseDoubleClick(sender, null!);
+
     void Results_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ResultsGrid.SelectedItem is not SearchRow row) return;
@@ -276,6 +291,40 @@ public partial class SearchView : UserControl, IPage
         var w = new DocumentWindow(cab, row.Doc.Id) { Owner = Window.GetWindow(this) };
         w.ShowDialog();
         RunSearch();
+    }
+
+    // ------------------------------------------------------------------ حذف
+    void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        var rows = ResultsGrid.SelectedItems.OfType<SearchRow>().ToList();
+        if (rows.Count == 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "حدد الكتب اللي تريد تحذفها من النتائج أول.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var mine = rows.Where(r => !r.Doc.IsDocuWare).ToList();
+        int dw = rows.Count - mine.Count;
+        if (mine.Count == 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), "هاي الكتب محفوظة بـ DocuWare. البرنامج يقراها بس وما يحذف منها.", "حذف", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var msg = $"حذف {mine.Count} كتاب من الأرشيف؟\nما تطلع بالبحث بعد، وترجع \"غير مؤرشفة\" بالاستيراد.\n(الصور تبقى محفوظة بمجلد الأرشيف احتياط)";
+        if (dw > 0) msg += $"\n\n{dw} كتاب من DocuWare راح يبقى (البرنامج ما يحذف من DocuWare).";
+        if (MessageBox.Show(Window.GetWindow(this), msg, "حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        foreach (var r in mine)
+        {
+            AppServices.Store.Db.MarkDeleted(r.Doc.Id);
+            var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == r.Doc.CabinetId);
+            AppServices.Store.Db.Audit("حذف", r.Doc.CabinetId, r.Doc.Id, cab != null ? ArchiveStore.Summary(cab, r.Doc.Fields) : null);
+        }
+        RunSearch();
+        StatusText.Text = $"انحذف {mine.Count} كتاب. " + StatusText.Text;
+    }
+
+    void Results_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete) { Delete_Click(sender, e); e.Handled = true; }
     }
 
     // ------------------------------------------------------------------ فحص ملف

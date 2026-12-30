@@ -21,6 +21,8 @@ public sealed class AppSettings
     /// <summary>مجلدات حفظ خزائن DocuWare (مثل D:\منظومة الارشفة\وارد.000001) اللي البرنامج يقرا منها.</summary>
     public List<string> DocuWareRoots { get; set; } = new();
     public bool DocuWareRootsDetected { get; set; }
+    /// <summary>نسخة طريقة ربط حقول DocuWare؛ لما تتغير نعيد قراءة الأرشيف مرة وحدة.</summary>
+    public int DocuWareMapVersion { get; set; }
     /// <summary>آخر مكان انفتح بالاستيراد وانفحص (يرجع يفتحه من الذاكرة بدون عد).</summary>
     public List<string> ScannedFolders { get; set; } = new();
     /// <summary>مجلدات حددها المستخدم: المسار ← الخزانة (وارد أو صادر).</summary>

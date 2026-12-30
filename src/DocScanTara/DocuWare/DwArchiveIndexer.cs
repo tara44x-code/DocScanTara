@@ -18,25 +18,38 @@ public static class DwArchiveIndexer
     public static bool IsStorageFolderName(string name) =>
         name.Length > 7 && name[^7] == '.' && name[^6..].All(char.IsDigit);
 
-    /// <summary>يدور على مجلدات حفظ DocuWare بالبارتشنات (مستويين من الجذر).</summary>
+    static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information",
+        "Recovery", "PerfLogs", "AppData", "node_modules", "DocScanTara", "Microsoft", "WinSxS",
+    };
+
+    /// <summary>
+    /// يدور على مجلدات حفظ DocuWare (مثل وارد.000001 و File_cab.000001) بكل البارتشنات لحد 4 مستويات،
+    /// وبالبارتشنات الشبكية لحد مستويين.
+    /// </summary>
     public static List<string> DetectRoots()
     {
         var found = new List<string>();
-        var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
-        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType is DriveType.Fixed))
+        var opts = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint };
+        void Walk(string dir, int depth)
+        {
+            IEnumerable<string> subs;
+            try { subs = Directory.EnumerateDirectories(dir, "*", opts).ToList(); } catch { return; }
+            foreach (var sub in subs)
+            {
+                var name = Path.GetFileName(sub);
+                if (IsStorageFolderName(name)) { found.Add(sub); continue; }
+                if (depth > 1 && !SkipDirs.Contains(name) && !name.StartsWith('.') && !name.StartsWith('$')) Walk(sub, depth - 1);
+            }
+        }
+        foreach (var d in DriveInfo.GetDrives())
         {
             try
             {
-                foreach (var l1 in Directory.EnumerateDirectories(d.RootDirectory.FullName, "*", opts))
-                {
-                    if (IsStorageFolderName(Path.GetFileName(l1))) { found.Add(l1); continue; }
-                    try
-                    {
-                        foreach (var l2 in Directory.EnumerateDirectories(l1, "*", opts))
-                            if (IsStorageFolderName(Path.GetFileName(l2))) found.Add(l2);
-                    }
-                    catch { }
-                }
+                if (!d.IsReady) continue;
+                if (d.DriveType == DriveType.Fixed) Walk(d.RootDirectory.FullName, 4);
+                else if (d.DriveType == DriveType.Network) Walk(d.RootDirectory.FullName, 2);
             }
             catch { }
         }
@@ -61,6 +74,20 @@ public static class DwArchiveIndexer
         if (name.StartsWith("file_cab", StringComparison.OrdinalIgnoreCase))
             return AppServices.Cabinets.FirstOrDefault(c => c.Id == "outgoing")?.Id;
         return null;
+    }
+
+    /// <summary>
+    /// الخزانة لكل مجلد. المجلد اللي اسمه ما ينفهم (DocuWare يكتب الأسماء العربية أحياناً "____")
+    /// ياخذ الخزانة اللي ما إلها مجلد بعد: إذا File_cab = الصادر، فالثاني = الوارد.
+    /// </summary>
+    public static Dictionary<string, string?> CabinetsFor(IEnumerable<string> roots)
+    {
+        var map = roots.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(r => r, CabinetFor, StringComparer.OrdinalIgnoreCase);
+        var unknown = map.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList();
+        var free = AppServices.Cabinets.Select(c => c.Id).Where(id => !map.Values.Contains(id)).ToList();
+        if (unknown.Count > 0 && free.Count == 1)
+            foreach (var u in unknown) map[u] = free[0];
+        return map;
     }
 
     // ------------------------------------------------------------------ قراءة ملف XML واحد
@@ -116,6 +143,27 @@ public static class DwArchiveIndexer
         public List<string> KeywordNames = new();
         public List<string> DateNames = new();
 
+        /// <summary>طول اسم الحقل المشوه (عدد الـ _ بدون الرقم اللي بالآخر) = تقريباً طول الاسم العربي الأصلي.</summary>
+        static int GarbledLength(string name) => name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').Length;
+
+        /// <summary>
+        /// حقل الأسماء المتعددة: نختار حسب طول الاسم ("المرفقات" 8 حروف، "اسم الشخص المعني" 16)،
+        /// وإذا ما وضح نرجع للترتيب.
+        /// </summary>
+        string? KeywordKey(string name, CabinetDefinition cab)
+        {
+            var multi = cab.Fields.Where(f => f.IsMulti).ToList();
+            if (multi.Count == 0) return null;
+            int len = GarbledLength(name);
+            if (len > 0 && multi.Count > 1)
+            {
+                var ranked = multi.Select(f => (f, diff: Math.Abs(f.Label.Length - len))).OrderBy(x => x.diff).ToList();
+                if (ranked[0].diff <= 2 && ranked[1].diff > ranked[0].diff) return ranked[0].f.Key;
+            }
+            int ki = KeywordNames.IndexOf(name);
+            return ki >= 0 && ki < multi.Count ? multi[ki].Key : null;
+        }
+
         public void Learn(RawDoc d)
         {
             foreach (var f in d.Fields.Where(f => f.Tag == "TextVar" && f.Id > 0)) MinTextId = Math.Min(MinTextId, f.Id);
@@ -150,8 +198,7 @@ public static class DwArchiveIndexer
                             value = ArabicText.ToStorageDate(dt);
                         break;
                     case "Keywords":
-                        int ki = KeywordNames.IndexOf(f.Name);
-                        if (ki >= 0 && ki < multi.Count) key = multi[ki];
+                        key = KeywordKey(f.Name, cab);
                         break;
                 }
                 if (key == null) continue;
@@ -174,9 +221,10 @@ public static class DwArchiveIndexer
         int total = 0, added = 0, skipped = 0;
         var problems = new List<string>();
 
-        foreach (var root in roots.Where(Directory.Exists))
+        var cabs = CabinetsFor(roots.Where(Directory.Exists));
+        foreach (var root in cabs.Keys)
         {
-            var cabId = CabinetFor(root);
+            var cabId = cabs[root];
             var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == cabId);
             if (cab == null)
             {

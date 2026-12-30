@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:DocScanTara.Views"
         Title="عرض الكتاب" Height="800" Width="1250" WindowStartupLocation="CenterOwner" WindowState="Maximized"
-        FlowDirection="RightToLeft" Icon="/Assets/app.ico" Foreground="{StaticResource TextMain}" FontFamily="Segoe UI, Tahoma" FontSize="13" Background="{StaticResource Back}">
+        FlowDirection="RightToLeft" Icon="/Assets/app.ico" Foreground="{DynamicResource TextMain}" FontFamily="Segoe UI, Tahoma" FontSize="13" Background="{DynamicResource Back}">
     <Window.Resources>
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="MinHeight" Value="28"/>
@@ -21,14 +21,14 @@
             <ColumnDefinition Width="5"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-        <DockPanel Background="{StaticResource Surface}">
-            <Border DockPanel.Dock="Top" Background="{StaticResource Primary}" Padding="12,10">
+        <DockPanel Background="{DynamicResource Surface}">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Primary}" Padding="12,10">
                 <StackPanel>
                     <TextBlock x:Name="HeaderText" Foreground="White" FontSize="17" FontWeight="Bold"/>
-                    <TextBlock x:Name="InfoText" Foreground="{StaticResource OnPrimaryMuted}" FontSize="12" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="InfoText" Foreground="{DynamicResource OnPrimaryMuted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
-            <Border DockPanel.Dock="Bottom" Padding="8" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">
+            <Border DockPanel.Dock="Bottom" Padding="8" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
                 <WrapPanel>
                     <Button Content="حفظ التعديلات" Style="{StaticResource PrimaryButton}" Click="Save_Click"/>
                     <Button Content="طباعة الصفحة" Click="Print_Click"/>
@@ -47,7 +47,7 @@
                 </Grid>
             </ScrollViewer>
         </DockPanel>
-        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{StaticResource Border}"/>
+        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Border}"/>
         <v:PageViewer x:Name="Viewer" Grid.Column="2"/>
     </Grid>
 </Window>

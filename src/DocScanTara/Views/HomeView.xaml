@@ -14,10 +14,10 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <DockPanel Margin="6,2,6,14">
-                <TextBlock x:Name="DateText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom"/>
+                <TextBlock x:Name="DateText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom"/>
                 <StackPanel>
                     <TextBlock x:Name="GreetingText" FontSize="24" FontWeight="SemiBold"/>
-                    <TextBlock Text="نظرة سريعة على الأرشيف" Foreground="{StaticResource Muted}"/>
+                    <TextBlock Text="نظرة سريعة على الأرشيف" Foreground="{DynamicResource Muted}"/>
                 </StackPanel>
             </DockPanel>
 
@@ -28,8 +28,8 @@
             <WrapPanel>
                 <Button Style="{StaticResource ActionTile}" Click="Import_Click">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentSoft}" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Primary}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel>
                             <TextBlock Text="استيراد من مجلد" FontWeight="SemiBold" FontSize="15"/>
@@ -39,8 +39,8 @@
                 </Button>
                 <Button Style="{StaticResource ActionTile}" Click="Scan_Click">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource SuccessSoft}" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE749;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Success}" HorizontalAlignment="Center"/>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource SuccessSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE749;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Success}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel>
                             <TextBlock Text="مسح ضوئي" FontWeight="SemiBold" FontSize="15"/>
@@ -50,8 +50,8 @@
                 </Button>
                 <Button Style="{StaticResource ActionTile}" Click="Basket_Click">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource WarningSoft}" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Warning}" HorizontalAlignment="Center"/>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource WarningSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Warning}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel>
                             <TextBlock Text="الكتب بانتظار الحفظ" FontWeight="SemiBold" FontSize="15"/>
@@ -61,8 +61,8 @@
                 </Button>
                 <Button Style="{StaticResource ActionTile}" Click="Search_Click">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{StaticResource PurpleSoft}" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{StaticResource Purple}" HorizontalAlignment="Center"/>
+                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12" Background="{DynamicResource PurpleSoft}" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource Purple}" HorizontalAlignment="Center"/>
                         </Border>
                         <StackPanel>
                             <TextBlock Text="البحث في الأرشيف" FontWeight="SemiBold" FontSize="15"/>
@@ -77,11 +77,11 @@
                 <ItemsControl x:Name="RecentList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="10,9" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+                            <Border Padding="10,9" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding At}" Foreground="{StaticResource Muted}" FontSize="12" FlowDirection="LeftToRight"/>
-                                    <Border DockPanel.Dock="Left" Background="{StaticResource AccentSoft}" CornerRadius="6" Padding="8,2" Margin="0,0,10,0">
-                                        <TextBlock Text="{Binding Action}" Foreground="{StaticResource Primary}" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding At}" Foreground="{DynamicResource Muted}" FontSize="12" FlowDirection="LeftToRight"/>
+                                    <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,2" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding Action}" Foreground="{DynamicResource Primary}" FontSize="12" FontWeight="SemiBold"/>
                                     </Border>
                                     <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                 </DockPanel>

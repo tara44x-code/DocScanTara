@@ -6,7 +6,7 @@
         <!-- تبويبات: غير مؤرشفة / مؤرشفة / بالسلة / الكل -->
         <Style x:Key="SegTab" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMain}"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -16,10 +16,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Primary}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Primary}"/>
                                 <Setter Property="Foreground" Value="White"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
@@ -33,18 +33,18 @@
         <DataTemplate x:Key="RowTemplate">
             <DockPanel Margin="2,0">
                 <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Top" Margin="0,6,8,0"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding ModifiedText}" Foreground="{StaticResource Muted}" FontSize="12"
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ModifiedText}" Foreground="{DynamicResource Muted}" FontSize="12"
                            FlowDirection="LeftToRight" VerticalAlignment="Top" Margin="8,2,0,0"/>
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock FontSize="12" TextTrimming="CharacterEllipsis">
-                        <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{StaticResource Primary}" FontWeight="Bold"/>
+                        <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource Primary}" FontWeight="Bold"/>
                         <Run Text=" "/>
                         <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{Binding StatusBrush, Mode=OneWay}" FontWeight="SemiBold"/>
                         <Run Text="  "/>
                         <Run Text="{Binding Info, Mode=OneWay}"/>
                     </TextBlock>
-                    <TextBlock Text="{Binding Folder}" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Folder}" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
         </DataTemplate>
@@ -55,15 +55,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Padding="8,6" Background="{StaticResource Surface}" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+                        <Border x:Name="Bd" Padding="8,6" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoft}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -114,7 +114,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- شجرة البارتشنات والمجلدات -->
-            <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Padding="4">
+            <Border Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="10" Padding="4">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="البارتشنات والمجلدات" Style="{StaticResource Section}" Margin="6,4,6,6"/>
                     <TreeView x:Name="FolderTree" BorderThickness="0" SelectedItemChanged="FolderTree_SelectedItemChanged"/>
@@ -125,18 +125,18 @@
             <!-- الكتب -->
             <DockPanel Grid.Column="2">
                 <!-- البحث: سطر كامل وواضح -->
-                <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Primary}" BorderThickness="2"
+                <Border DockPanel.Dock="Top" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Primary}" BorderThickness="2"
                         CornerRadius="10" Margin="0,0,0,6" Padding="8,0">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="18"
-                                   Foreground="{StaticResource Primary}" Margin="2,0,8,0"/>
+                                   Foreground="{DynamicResource Primary}" Margin="2,0,8,0"/>
                         <Button DockPanel.Dock="Right" x:Name="ClearSearchButton" Content="✕" Style="{StaticResource GhostButton}"
                                 Click="ClearSearch_Click" ToolTip="مسح البحث" Visibility="Collapsed"/>
                         <Grid>
                             <TextBox x:Name="SearchBox" BorderThickness="0" Background="Transparent" FontSize="15" MinHeight="40"
                                      TextChanged="SearchBox_TextChanged"/>
                             <TextBlock x:Name="SearchHint" Text="ابحث هنا: رقم الكتاب، الموضوع، الجهة، أو اسم الملف..."
-                                       Foreground="{StaticResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="10,0"
+                                       Foreground="{DynamicResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="10,0"
                                        IsHitTestVisible="False"/>
                         </Grid>
                     </DockPanel>
@@ -152,7 +152,7 @@
                             <TextBlock Text="&#xE8FD;" Style="{StaticResource Glyph}"/>
                         </RadioButton>
                     </StackPanel>
-                    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="10" Padding="3"
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="10" Padding="3"
                             HorizontalAlignment="Left" ToolTip="البرنامج يعزل الكتب المؤرشفة سابقاً حتى لو تغير اسمها أو مكانها">
                         <WrapPanel>
                             <RadioButton x:Name="TabNew" GroupName="St" Style="{StaticResource SegTab}" IsChecked="True" Checked="Tab_Checked" Content="غير مؤرشفة"/>
@@ -174,16 +174,16 @@
                 <ProgressBar x:Name="LoadProgress" DockPanel.Dock="Bottom" Height="4" Margin="4,0" Visibility="Collapsed"/>
 
                 <Grid>
-                    <ListBox x:Name="FilesList" SelectionMode="Extended" BorderThickness="1" BorderBrush="{StaticResource Border}"
+                    <ListBox x:Name="FilesList" SelectionMode="Extended" BorderThickness="1" BorderBrush="{DynamicResource Border}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                             SelectionChanged="FilesList_SelectionChanged" Background="{StaticResource Subtle}"
+                             SelectionChanged="FilesList_SelectionChanged" Background="{DynamicResource Subtle}"
                              PreviewMouseLeftButtonDown="FilesList_PreviewMouseLeftButtonDown"
                              PreviewMouseMove="FilesList_PreviewMouseMove"
                              PreviewMouseLeftButtonUp="FilesList_PreviewMouseLeftButtonUp"/>
                     <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="40" Foreground="{StaticResource Placeholder}" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="EmptyText" Text="اختر بارتشن أو مجلد من الشجرة" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextAlignment="Center"/>
+                        <TextBlock Text="&#xE838;" Style="{StaticResource Glyph}" FontSize="40" Foreground="{DynamicResource Placeholder}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="EmptyText" Text="اختر بارتشن أو مجلد من الشجرة" Foreground="{DynamicResource Muted}" Margin="0,10,0,0" TextAlignment="Center"/>
                     </StackPanel>
                 </Grid>
             </DockPanel>

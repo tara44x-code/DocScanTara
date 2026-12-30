@@ -9,16 +9,17 @@ namespace DocScanTara.Views;
 /// </summary>
 public static class Theme
 {
+    /// <summary>داكن عصري: خلفية فحمية، نصوص بيضاء واضحة، ولمسة نيون (سماوي) بالتحديد والأرقام.</summary>
     static readonly Dictionary<string, string> Dark = new()
     {
-        ["Primary"] = "#3B82F6", ["PrimaryLight"] = "#60A5FA", ["AccentSoft"] = "#1C2B4A",
-        ["Surface"] = "#1E2025", ["Back"] = "#15171B", ["Hover"] = "#2A2D33",
-        ["Border"] = "#30343B", ["BorderStrong"] = "#434852", ["TextMain"] = "#E8EAED", ["Muted"] = "#9AA3AF",
-        ["Danger"] = "#F87171", ["DangerSoft"] = "#3A1F22", ["Success"] = "#4ADE80", ["SuccessSoft"] = "#1B3324",
-        ["Warning"] = "#FBBF24", ["WarningSoft"] = "#3A2E16", ["Subtle"] = "#1A1C20", ["Canvas"] = "#121418",
-        ["Divider"] = "#2A2D33", ["Placeholder"] = "#4B5260", ["NavText"] = "#C3C8D0", ["Overlay"] = "#FFFFFF",
-        ["DangerBorder"] = "#5B2A2E", ["InputHover"] = "#5A616C", ["Track"] = "#2A2D33",
-        ["PurpleSoft"] = "#2A2140", ["Purple"] = "#A78BFA", ["OnPrimaryMuted"] = "#DDE8F3",
+        ["Primary"] = "#3B82F6", ["PrimaryLight"] = "#22D3EE", ["AccentSoft"] = "#0E2A47",
+        ["Surface"] = "#171B24", ["Back"] = "#0E1117", ["Hover"] = "#222838",
+        ["Border"] = "#2A3142", ["BorderStrong"] = "#3A4357", ["TextMain"] = "#F3F6FA", ["Muted"] = "#AEB8C7",
+        ["Danger"] = "#FB7185", ["DangerSoft"] = "#3B1A24", ["Success"] = "#34D399", ["SuccessSoft"] = "#0F2E25",
+        ["Warning"] = "#FBBF24", ["WarningSoft"] = "#3A2C0E", ["Subtle"] = "#131720", ["Canvas"] = "#0B0E13",
+        ["Divider"] = "#232A38", ["Placeholder"] = "#556074", ["NavText"] = "#D3DAE5", ["Overlay"] = "#FFFFFF",
+        ["DangerBorder"] = "#5B2333", ["InputHover"] = "#5B677D", ["Track"] = "#232A38",
+        ["PurpleSoft"] = "#2A1F47", ["Purple"] = "#C4B5FD", ["OnPrimaryMuted"] = "#E0F2FE",
     };
 
     static Dictionary<string, Color>? _light;
@@ -31,12 +32,10 @@ public static class Theme
         _light ??= Dark.Keys.Where(res.Contains).ToDictionary(k => k, k => ((SolidColorBrush)res[k]).Color);
         foreach (var key in Dark.Keys)
         {
-            if (!res.Contains(key) || res[key] is not SolidColorBrush brush) continue;
+            if (!res.Contains(key) || !_light.ContainsKey(key)) continue;
             var color = dark ? (Color)ColorConverter.ConvertFromString(Dark[key]) : _light[key];
-            if (brush.IsFrozen) res[key] = new SolidColorBrush(color);
-            else brush.Color = color;
-            // المفاتيح بقاموس التطبيق المدمج (لو موجودة) نخليها نفس الفرشاة
-            if (!ReferenceEquals(res[key], brush) && res[key] is SolidColorBrush nb && !nb.IsFrozen) nb.Color = color;
+            // فرشاة جديدة: كل الشاشات تستخدم DynamicResource فتتلون فوراً
+            res[key] = new SolidColorBrush(color);
         }
         IsDark = dark;
     }

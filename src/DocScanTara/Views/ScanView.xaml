@@ -14,12 +14,12 @@
                     </StackPanel>
                     <WrapPanel>
                         <!-- مسح مفرد -->
-                        <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
+                        <Border Background="{DynamicResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="2,0,0,6">
-                                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" Foreground="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="&#xE8A5;" Style="{StaticResource Glyph}" Foreground="{DynamicResource Primary}" Margin="0,0,8,0"/>
                                     <TextBlock Text="مسح مفرد" FontSize="15" FontWeight="SemiBold"/>
-                                    <TextBlock Text="  — كتاب واحد" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock Text="  — كتاب واحد" Foreground="{DynamicResource Muted}"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="SingleOneButton" Content="وجه واحد" Style="{StaticResource PrimaryButton}" Click="SingleOne_Click" MinWidth="110"
@@ -30,12 +30,12 @@
                             </StackPanel>
                         </Border>
                         <!-- مسح مجموعة -->
-                        <Border Background="{StaticResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
+                        <Border Background="{DynamicResource AccentSoft}" CornerRadius="10" Padding="10,8" Margin="0,0,10,0">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="2,0,0,6">
-                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" Foreground="{StaticResource Primary}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="&#xE8F1;" Style="{StaticResource Glyph}" Foreground="{DynamicResource Primary}" Margin="0,0,8,0"/>
                                     <TextBlock Text="مسح مجموعة" FontSize="15" FontWeight="SemiBold"/>
-                                    <TextBlock Text="  — رزمة كتب" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock Text="  — رزمة كتب" Foreground="{DynamicResource Muted}"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BatchOneButton" Content="وجه واحد" Style="{StaticResource PrimaryButton}" Click="BatchOne_Click" MinWidth="110"

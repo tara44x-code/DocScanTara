@@ -140,7 +140,26 @@ public sealed class ArchiveDb
     public void MarkDeleted(long id)
     {
         using var c = Open();
-        Exec(c, "UPDATE documents SET deleted=1 WHERE id=$id", null, ("$id", id));
+        Exec(c, "UPDATE documents SET deleted=1 WHERE id=$id; DELETE FROM file_hashes WHERE doc_id=$id AND status<>'basket';", null, ("$id", id));
+    }
+
+    /// <summary>يخلي كل كتب DocuWare تنقرا من جديد بالتشغيل الجاي (بعد تصليح ربط الحقول).</summary>
+    public void ResetAllExternal()
+    {
+        using var c = Open();
+        Exec(c, "UPDATE documents SET ext_mtime=0 WHERE ext_key IS NOT NULL", null);
+    }
+
+    /// <summary>عدد كتب DocuWare بكل خزانة.</summary>
+    public Dictionary<string, int> ExternalCountByCabinet()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT cabinet, COUNT(*) FROM documents WHERE ext_key IS NOT NULL AND deleted=0 GROUP BY cabinet";
+        var r = new Dictionary<string, int>();
+        using var rd = cmd.ExecuteReader();
+        while (rd.Read()) r[rd.GetString(0)] = rd.GetInt32(1);
+        return r;
     }
 
     public void HardDelete(long id)
@@ -220,6 +239,8 @@ public sealed class ArchiveDb
     {
         public string Cabinet { get; set; } = "";
         public Dictionary<string, string> Contains { get; } = new();
+        /// <summary>حقل ← حقول ثانية تنبحث وياه بنفس الكلمة (مثل رقم الكتاب ← المرفقات).</summary>
+        public Dictionary<string, string[]> AlsoIn { get; } = new();
         public string? FreeText { get; set; }
         public string? DateField { get; set; }
         public DateTime? From { get; set; }
@@ -234,6 +255,14 @@ public sealed class ArchiveDb
         public int Limit { get; set; } = 3000;
     }
 
+    /// <summary>كلمات البحث بعد التوحيد: النجمة (*) و؟ تصير "أي شي"، والفواصل تتشال.</summary>
+    static List<string> SearchWords(string? text)
+    {
+        var n = ArabicText.Normalize(text).Replace('\\', ' ').Replace('%', ' ').Replace('_', ' ');
+        n = n.Replace('*', ' ').Replace('?', ' ').Replace('؟', ' ').Replace('>', ' ').Replace('؛', ' ').Replace(';', ' ').Replace('،', ' ').Replace(',', ' ');
+        return n.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
     public List<ArchivedDocument> Search(SearchQuery q)
     {
         using var c = Open();
@@ -244,9 +273,26 @@ public sealed class ArchiveDb
         var conds = new List<string>();
         foreach (var (k, v) in q.Contains.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)))
         {
-            conds.Add($"EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$k{i} AND f.norm LIKE $v{i})");
+            // مثل DocuWare: النجمة (*) تعني "أي شي". وكل كلمة تنبحث وحدها بنفس الحقل،
+            // فـ "محمد علي حسين" يلكى "محمد علي حسين الربيعي" و"علي محمد..." لو الكلمات موجودة.
+            var words = SearchWords(v);
+            if (words.Count == 0) continue;
+            var parts = new List<string>();
+            foreach (var w in words)
+            {
+                parts.Add($"f.norm LIKE $v{i}_{parts.Count} ESCAPE '\\'");
+                cmd.Parameters.AddWithValue($"$v{i}_{parts.Count - 1}", "%" + w + "%");
+            }
+            // حقول إضافية تنبحث وياه (مثلاً رقم الكتاب يندور هم بالمرفقات)
+            var fieldSql = $"f.field=$k{i}";
+            if (q.AlsoIn.TryGetValue(k, out var extra))
+                for (int x = 0; x < extra.Length; x++)
+                {
+                    fieldSql += $" OR f.field=$k{i}x{x}";
+                    cmd.Parameters.AddWithValue($"$k{i}x{x}", extra[x]);
+                }
+            conds.Add($"EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND ({fieldSql}) AND {string.Join(" AND ", parts)})");
             cmd.Parameters.AddWithValue($"$k{i}", k);
-            cmd.Parameters.AddWithValue($"$v{i}", "%" + ArabicText.Normalize(v) + "%");
             i++;
         }
         foreach (var (k, (from, to)) in q.DateRanges.Where(kv => kv.Value.From.HasValue || kv.Value.To.HasValue))
@@ -264,9 +310,9 @@ public sealed class ArchiveDb
         if (!string.IsNullOrWhiteSpace(q.FreeText))
         {
             // كل كلمة لازم تكون موجودة بأي حقل
-            foreach (var word in ArabicText.Normalize(q.FreeText).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var word in SearchWords(q.FreeText))
             {
-                sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.norm LIKE $w{i})";
+                sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.norm LIKE $w{i} ESCAPE '\\')";
                 cmd.Parameters.AddWithValue($"$w{i}", "%" + word + "%");
                 i++;
             }

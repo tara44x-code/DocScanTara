@@ -43,7 +43,7 @@ public partial class HomeView : UserControl, IPage
         var muted = (Brush)FindResource("Muted");
         var panel = new StackPanel { Width = 250 };
         panel.Children.Add(new TextBlock { Text = name, FontSize = 14, Foreground = muted, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock { Text = total.ToString("N0"), FontSize = 34, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 2, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = total.ToString("N0"), FontSize = 38, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("PrimaryLight"), FontFamily = new FontFamily("Segoe UI"), Margin = new Thickness(0, 2, 0, 0) });
         panel.Children.Add(new TextBlock { Text = "كتاب مؤرشف", Foreground = muted, FontSize = 12 });
 
         var chips = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };

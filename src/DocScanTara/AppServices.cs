@@ -46,22 +46,33 @@ public static class AppServices
         string msg;
         try
         {
-            if (!Settings.DocuWareRootsDetected)
+            // كل تشغيل ندور على مجلدات جديدة (سريع: أسماء المجلدات بس، بدون عد الملفات)
+            var found = await Task.Run(() => DocuWare.DwArchiveIndexer.DetectRoots());
+            bool changed = false;
+            foreach (var f in found)
+                if (!Settings.DocuWareRoots.Contains(f, StringComparer.OrdinalIgnoreCase)) { Settings.DocuWareRoots.Add(f); changed = true; }
+            Settings.DocuWareRootsDetected = true;
+            // نسخة 0.8: تصليح ربط حقل الأسماء والمرفقات = نعيد قراءة كتب DocuWare مرة وحدة
+            if (Settings.DocuWareMapVersion < 2)
             {
-                var found = await Task.Run(() => DocuWare.DwArchiveIndexer.DetectRoots());
-                foreach (var f in found)
-                    if (!Settings.DocuWareRoots.Contains(f, StringComparer.OrdinalIgnoreCase)) Settings.DocuWareRoots.Add(f);
-                Settings.DocuWareRootsDetected = true;
-                Settings.Save();
+                Store.Db.ResetAllExternal();
+                Settings.DocuWareMapVersion = 2;
+                changed = true;
             }
+            if (changed) Settings.Save();
             if (Settings.DocuWareRoots.Count == 0)
                 msg = "ما لكيت مجلدات أرشيف DocuWare. حددها من الإعدادات.";
             else
             {
                 var roots = Settings.DocuWareRoots.ToList();
                 var r = await Task.Run(() => DocuWare.DwArchiveIndexer.Run(roots, progress, CancellationToken.None));
-                msg = $"أرشيف DocuWare: {Store.Db.ExternalCount():N0} كتاب جاهز للبحث" + (r.Added > 0 ? $" (جديد: {r.Added:N0})" : "") +
-                      (r.Problems.Count > 0 ? "\n" + string.Join("\n", r.Problems) : "");
+                var counts = Store.Db.ExternalCountByCabinet();
+                msg = "أرشيف DocuWare: " + string.Join(" • ", Cabinets.Select(c => $"{c.Name} {counts.GetValueOrDefault(c.Id):N0}")) +
+                      (r.Added > 0 ? $" (جديد: {r.Added:N0})" : "");
+                var missing = Cabinets.Where(c => counts.GetValueOrDefault(c.Id) == 0).Select(c => c.Name).ToList();
+                if (missing.Count > 0)
+                    msg += $"\nما لكيت كتب {string.Join(" و", missing)} بـ DocuWare. حدد مجلدها من الإعدادات ← أرشيف DocuWare ← إضافة.";
+                if (r.Problems.Count > 0) msg += "\n" + string.Join("\n", r.Problems);
             }
         }
         catch (Exception ex)
