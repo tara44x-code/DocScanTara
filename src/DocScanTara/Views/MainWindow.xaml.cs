@@ -28,7 +28,19 @@ public partial class MainWindow : Window
         BuildNav();
         UpdateThemeButton();
         AppServices.BasketsChanged += () => Dispatcher.BeginInvoke(new Action(UpdateBadges));
-        Loaded += (_, _) => UpdateBadges();
+        AppServices.DocuWareIndexed += msg => Dispatcher.BeginInvoke(new Action(() =>
+        {
+            IndexStatusText.Text = msg.Split('\n')[0];
+            IndexStatusText.ToolTip = msg;
+            if (SearchPage.IsVisible) SearchPage.OnShown();
+        }));
+        Loaded += (_, _) =>
+        {
+            UpdateBadges();
+            // أرشيف DocuWare: أول مرة يقرا الكل، وبعدها الجديد بس، بالخلفية بدون ما يعطلك
+            var progress = new Progress<string>(m => IndexStatusText.Text = m);
+            _ = AppServices.IndexDocuWareAsync(progress);
+        };
     }
 
     // ------------------------------------------------------------------ القائمة الجانبية
@@ -150,12 +162,24 @@ public partial class MainWindow : Window
     void Search_Click(object sender, RoutedEventArgs e) => GoTo(Page.Search);
     void Settings_Click(object sender, RoutedEventArgs e) => GoTo(Page.Settings);
 
+    /// <summary>
+    /// تبديل الداكن/الفاتح: الألوان تنطبق صح من بداية التشغيل، فنحفظ الاختيار ونعيد فتح البرنامج.
+    /// </summary>
     void Theme_Click(object sender, RoutedEventArgs e)
     {
-        Theme.Apply(!Theme.IsDark);
-        AppServices.Settings.DarkTheme = Theme.IsDark;
+        var next = !Theme.IsDark;
+        var r = MessageBox.Show(this, $"البرنامج راح يعيد فتح نفسه حتى يصير {(next ? "داكن" : "فاتح")}. تستمر؟",
+            "الثيم", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (r != MessageBoxResult.Yes) return;
+        AppServices.Settings.DarkTheme = next;
         AppServices.Settings.Save();
-        UpdateThemeButton();
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (exe != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true });
+        }
+        catch (Exception ex) { AppServices.Log(ex); }
+        Application.Current.Shutdown();
     }
 
     void UpdateThemeButton()

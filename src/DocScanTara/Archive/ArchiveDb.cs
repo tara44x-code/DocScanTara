@@ -46,6 +46,9 @@ public sealed class ArchiveDb
                 size INTEGER NOT NULL,
                 mtime INTEGER NOT NULL,
                 hash TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS ext_files(
+                path TEXT PRIMARY KEY,
+                doc_id INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS audit(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 at TEXT NOT NULL,
@@ -55,6 +58,23 @@ public sealed class ArchiveDb
                 doc_id INTEGER,
                 details TEXT);
             """);
+        Migrate(c);
+    }
+
+    /// <summary>أعمدة جديدة لقواعد البيانات القديمة (بدون ما تضيع البيانات).</summary>
+    void Migrate(SqliteConnection c)
+    {
+        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info(documents)";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) cols.Add(r.GetString(1));
+        }
+        if (!cols.Contains("source")) Exec(c, "ALTER TABLE documents ADD COLUMN source TEXT NOT NULL DEFAULT ''");
+        if (!cols.Contains("ext_key")) Exec(c, "ALTER TABLE documents ADD COLUMN ext_key TEXT");
+        if (!cols.Contains("ext_mtime")) Exec(c, "ALTER TABLE documents ADD COLUMN ext_mtime INTEGER NOT NULL DEFAULT 0");
+        Exec(c, "CREATE UNIQUE INDEX IF NOT EXISTS ix_doc_ext ON documents(ext_key)");
     }
 
     SqliteConnection Open()
@@ -218,7 +238,7 @@ public sealed class ArchiveDb
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        var sql = "SELECT d.id, d.cabinet, d.stored_at, d.stored_by, d.file_path, d.pages FROM documents d WHERE d.cabinet=$c AND d.deleted=0";
+        var sql = "SELECT d.id, d.cabinet, d.stored_at, d.stored_by, d.file_path, d.pages, d.source FROM documents d WHERE d.cabinet=$c AND d.deleted=0";
         cmd.Parameters.AddWithValue("$c", q.Cabinet);
         int i = 0;
         var conds = new List<string>();
@@ -273,7 +293,7 @@ public sealed class ArchiveDb
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id, cabinet, stored_at, stored_by, file_path, pages FROM documents WHERE id=$id";
+        cmd.CommandText = "SELECT id, cabinet, stored_at, stored_by, file_path, pages, source FROM documents WHERE id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         ArchivedDocument? doc = null;
         using (var r = cmd.ExecuteReader())
@@ -290,6 +310,7 @@ public sealed class ArchiveDb
         StoredBy = r.IsDBNull(3) ? "" : r.GetString(3),
         FilePath = r.GetString(4),
         Pages = r.GetInt32(5),
+        Source = r.FieldCount > 6 && !r.IsDBNull(6) ? r.GetString(6) : "",
     };
 
     static void LoadFields(SqliteConnection c, List<ArchivedDocument> docs)
@@ -430,12 +451,132 @@ public sealed class ArchiveDb
         foreach (var chunk in ids.Distinct().Chunk(500))
         {
             using var cmd = c.CreateCommand();
-            cmd.CommandText = $"SELECT id, cabinet, stored_at, stored_by, file_path, pages FROM documents WHERE id IN ({string.Join(",", chunk)})";
+            cmd.CommandText = $"SELECT id, cabinet, stored_at, stored_by, file_path, pages, source FROM documents WHERE id IN ({string.Join(",", chunk)})";
             using var r = cmd.ExecuteReader();
             while (r.Read()) docs.Add(ReadDoc(r));
         }
         LoadFields(c, docs);
         return docs.ToDictionary(d => d.Id);
+    }
+
+    // ---------------------------------------------------------------- أرشيف DocuWare (قراءة فقط)
+    public sealed class ExternalDoc
+    {
+        public string Key { get; set; } = "";       // مسار ملف XML مال DocuWare
+        public long MTime { get; set; }
+        public string Cabinet { get; set; } = "";
+        public DateTime StoredAt { get; set; }
+        public string StoredBy { get; set; } = "";
+        public List<string> Files { get; set; } = new();
+        public int Pages { get; set; }
+        public Dictionary<string, string> Fields { get; set; } = new();
+    }
+
+    /// <summary>كتب DocuWare اللي انقرت قبل: المسار ← وقت تعديل ملفه.</summary>
+    public Dictionary<string, long> ExternalKeys()
+    {
+        var map = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT ext_key, ext_mtime FROM documents WHERE ext_key IS NOT NULL";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) map[r.GetString(0)] = r.GetInt64(1);
+        return map;
+    }
+
+    /// <summary>يضيف أو يحدّث كتب DocuWare بالفهرس (دفعة وحدة، سريع).</summary>
+    public void UpsertExternal(IEnumerable<ExternalDoc> docs)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        foreach (var d in docs)
+        {
+            long id;
+            using (var find = c.CreateCommand())
+            {
+                find.Transaction = tx;
+                find.CommandText = "SELECT id FROM documents WHERE ext_key=$k";
+                find.Parameters.AddWithValue("$k", d.Key);
+                var found = find.ExecuteScalar();
+                id = found is long l ? l : 0;
+            }
+            var stored = d.StoredAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            var files = string.Join("|", d.Files);
+            if (id == 0)
+            {
+                using var ins = c.CreateCommand();
+                ins.Transaction = tx;
+                ins.CommandText = """
+                    INSERT INTO documents(cabinet, stored_at, stored_by, file_path, pages, source, ext_key, ext_mtime)
+                    VALUES($c,$t,$u,$f,$p,'docuware',$k,$m); SELECT last_insert_rowid();
+                    """;
+                ins.Parameters.AddWithValue("$c", d.Cabinet);
+                ins.Parameters.AddWithValue("$t", stored);
+                ins.Parameters.AddWithValue("$u", d.StoredBy);
+                ins.Parameters.AddWithValue("$f", files);
+                ins.Parameters.AddWithValue("$p", d.Pages);
+                ins.Parameters.AddWithValue("$k", d.Key);
+                ins.Parameters.AddWithValue("$m", d.MTime);
+                id = (long)ins.ExecuteScalar()!;
+            }
+            else
+            {
+                Exec(c, "UPDATE documents SET cabinet=$c, stored_at=$t, stored_by=$u, file_path=$f, pages=$p, ext_mtime=$m, deleted=0 WHERE id=$id", tx,
+                    ("$c", d.Cabinet), ("$t", stored), ("$u", d.StoredBy), ("$f", files), ("$p", d.Pages), ("$m", d.MTime), ("$id", id));
+                Exec(c, "DELETE FROM field_values WHERE doc_id=$id; DELETE FROM ext_files WHERE doc_id=$id;", tx, ("$id", id));
+            }
+            WriteFields(c, tx, id, d.Fields);
+            foreach (var f in d.Files)
+                Exec(c, "INSERT OR REPLACE INTO ext_files(path, doc_id) VALUES($p,$d)", tx, ("$p", f.ToLowerInvariant()), ("$d", id));
+        }
+        tx.Commit();
+    }
+
+    /// <summary>أي كتاب DocuWare ينتمي إله هذا الملف (حسب مساره).</summary>
+    public Dictionary<string, long> DocsByFiles(IEnumerable<string> paths)
+    {
+        var result = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        using var c = Open();
+        foreach (var chunk in paths.Select(p => p.ToLowerInvariant()).Distinct().Chunk(400))
+        {
+            using var cmd = c.CreateCommand();
+            var names = chunk.Select((p, i) => { cmd.Parameters.AddWithValue($"$p{i}", p); return $"$p{i}"; }).ToList();
+            cmd.CommandText = $"SELECT path, doc_id FROM ext_files WHERE path IN ({string.Join(",", names)})";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) result[r.GetString(0)] = r.GetInt64(1);
+        }
+        return result;
+    }
+
+    /// <summary>يخلي كتب مجلد DocuWare تنقرا من جديد بالتحديث الجاي (مثلاً بعد تغيير وارد/صادر).</summary>
+    public void ResetExternal(string root)
+    {
+        using var c = Open();
+        Exec(c, "UPDATE documents SET ext_mtime=0 WHERE ext_key LIKE $p", null, ("$p", root.TrimEnd('\\') + "\\%"));
+    }
+
+    public int ExternalCount()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM documents WHERE source='docuware' AND deleted=0";
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
+    // ---------------------------------------------------------------- الملفات اللي انفحصت قبل (حتى ما نعيد العد)
+    /// <summary>كل الملفات المحفوظة بذاكرة البصمات تحت هذا المجلد.</summary>
+    public List<(string Path, long Size, long MTime, string Hash)> CachedUnder(string folder)
+    {
+        var prefix = folder.TrimEnd('\\').ToLowerInvariant() + "\\";
+        var list = new List<(string, long, long, string)>();
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT path, size, mtime, hash FROM hash_cache WHERE path >= $a AND path < $b";
+        cmd.Parameters.AddWithValue("$a", prefix);
+        cmd.Parameters.AddWithValue("$b", prefix + "\uffff");
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add((r.GetString(0), r.GetInt64(1), r.GetInt64(2), r.GetString(3)));
+        return list;
     }
 
     /// <summary>وثائق مؤرشفة قبل ميزة البصمات (حتى نحسب بصماتها مرة وحدة).</summary>

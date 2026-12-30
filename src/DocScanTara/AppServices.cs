@@ -31,6 +31,48 @@ public static class AppServices
 
     public static void ReloadCabinets() => Cabinets = Settings.LoadCabinets();
 
+    // ------------------------------------------------------------------ أرشيف DocuWare
+    /// <summary>ينطلق لما ينتهي تحديث فهرس DocuWare (حتى البحث يتحدث).</summary>
+    public static event Action<string>? DocuWareIndexed;
+    public static bool DocuWareIndexing { get; private set; }
+
+    /// <summary>
+    /// يقرا أرشيف DocuWare بالخلفية. أول مرة يقرا الكل، وبعدها الجديد بس.
+    /// </summary>
+    public static async Task IndexDocuWareAsync(IProgress<string>? progress = null)
+    {
+        if (DocuWareIndexing) return;
+        DocuWareIndexing = true;
+        string msg;
+        try
+        {
+            if (!Settings.DocuWareRootsDetected)
+            {
+                var found = await Task.Run(() => DocuWare.DwArchiveIndexer.DetectRoots());
+                foreach (var f in found)
+                    if (!Settings.DocuWareRoots.Contains(f, StringComparer.OrdinalIgnoreCase)) Settings.DocuWareRoots.Add(f);
+                Settings.DocuWareRootsDetected = true;
+                Settings.Save();
+            }
+            if (Settings.DocuWareRoots.Count == 0)
+                msg = "ما لكيت مجلدات أرشيف DocuWare. حددها من الإعدادات.";
+            else
+            {
+                var roots = Settings.DocuWareRoots.ToList();
+                var r = await Task.Run(() => DocuWare.DwArchiveIndexer.Run(roots, progress, CancellationToken.None));
+                msg = $"أرشيف DocuWare: {Store.Db.ExternalCount():N0} كتاب جاهز للبحث" + (r.Added > 0 ? $" (جديد: {r.Added:N0})" : "") +
+                      (r.Problems.Count > 0 ? "\n" + string.Join("\n", r.Problems) : "");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            msg = "تعذرت قراءة أرشيف DocuWare: " + ex.Message;
+        }
+        finally { DocuWareIndexing = false; }
+        DocuWareIndexed?.Invoke(msg);
+    }
+
     public static DwBasket BasketFor(CabinetDefinition c, bool old = false) => new(Settings.BasketPathFor(c, old));
 
     /// <summary>اسم السلة للعرض: "الوارد" أو "الوارد القديم".</summary>

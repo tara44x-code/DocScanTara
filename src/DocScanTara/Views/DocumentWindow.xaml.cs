@@ -22,6 +22,18 @@ public partial class DocumentWindow : Window
         HeaderText.Text = $"{cab.Name} — رقم الأرشفة {_doc.Id}";
         InfoText.Text = $"أُرشف بتاريخ {_doc.StoredAt:yyyy/MM/dd HH:mm} بواسطة {_doc.StoredBy} — {_doc.Pages} صفحة";
         Title = HeaderText.Text;
+        if (_doc.IsDocuWare)
+        {
+            // كتب DocuWare للقراءة فقط: ما نغيّر أرشيفهم
+            HeaderText.Text = $"{cab.Name} — من أرشيف DocuWare";
+            InfoText.Text = $"انحفظ بـ DocuWare بتاريخ {_doc.StoredAt:yyyy/MM/dd HH:mm} — {_doc.StoredBy.Replace("DocuWare: ", "")} — {_doc.Pages} صفحة — للقراءة فقط";
+            Loaded += (_, _) =>
+            {
+                foreach (var b in FindButtons(this))
+                    if (b.Content is string t && (t.Contains("حفظ التعديلات") || t == "حذف")) b.Visibility = Visibility.Collapsed;
+                foreach (var tb in _editors.Values) tb.IsReadOnly = true;
+            };
+        }
 
         int row = 0;
         foreach (var f in cab.Fields)
@@ -123,4 +135,14 @@ public partial class DocumentWindow : Window
     }
 
     void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    static IEnumerable<Button> FindButtons(DependencyObject root)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Button b) yield return b;
+            foreach (var x in FindButtons(child)) yield return x;
+        }
+    }
 }

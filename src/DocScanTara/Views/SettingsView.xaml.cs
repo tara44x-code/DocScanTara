@@ -24,6 +24,7 @@ public partial class SettingsView : UserControl, IPage
         DataRootBox.Text = s.DataRoot;
         BackupBox.Text = s.BackupFolder;
         BuildCabinets();
+        BuildDwRoots();
         AuditGrid.ItemsSource = AppServices.Store.Db.RecentAudit(300)
             .Select(a => new
             {
@@ -69,6 +70,85 @@ public partial class SettingsView : UserControl, IPage
         }
         CabinetsList.Items.Clear();
         CabinetsList.Items.Add(panel);
+    }
+
+    // ------------------------------------------------------------------ أرشيف DocuWare
+    void BuildDwRoots()
+    {
+        var panel = new StackPanel();
+        var s = AppServices.Settings;
+        foreach (var root in s.DocuWareRoots.ToList())
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var remove = new Button { Content = "حذف", Style = (Style)FindResource("DangerButton") };
+            remove.Click += (_, _) => { s.DocuWareRoots.Remove(root); s.Save(); BuildDwRoots(); };
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+
+            // وارد لو صادر؟
+            var cabBox = new ComboBox { Width = 120, DisplayMemberPath = "Name", ToolTip = "هذا المجلد يعود لأي خزانة" };
+            cabBox.ItemsSource = AppServices.Cabinets;
+            var cabId = DocuWare.DwArchiveIndexer.CabinetFor(root);
+            cabBox.SelectedItem = AppServices.Cabinets.FirstOrDefault(c => c.Id == cabId);
+            cabBox.SelectionChanged += (_, _) =>
+            {
+                if (cabBox.SelectedItem is CabinetDefinition c && c.Id != DocuWare.DwArchiveIndexer.CabinetFor(root))
+                {
+                    s.FolderCabinets[root] = c.Id;
+                    s.Save();
+                    AppServices.Store.Db.ResetExternal(root);
+                    DwStatus.Text = "تغيّر. اضغط \"تحديث الفهرس الآن\" حتى ينطبق.";
+                }
+            };
+            DockPanel.SetDock(cabBox, Dock.Right);
+            row.Children.Add(cabBox);
+
+            row.Children.Add(new TextBox { Text = root, IsReadOnly = true, FlowDirection = FlowDirection.LeftToRight });
+            panel.Children.Add(row);
+        }
+        if (s.DocuWareRoots.Count == 0)
+            panel.Children.Add(new TextBlock { Text = "ما محدد أي مجلد. اضغط \"اكتشاف تلقائي\" أو \"إضافة مجلد\".", Style = (Style)FindResource("Hint") });
+        DwRootsList.Items.Clear();
+        DwRootsList.Items.Add(panel);
+        DwStatus.Text = AppServices.DocuWareIndexing ? "جاري القراءة..." : $"بالفهرس: {AppServices.Store.Db.ExternalCount():N0} كتاب من DocuWare";
+    }
+
+    void DwAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "مجلد حفظ خزانة DocuWare (مثل وارد.000001)" };
+        if (dlg.ShowDialog() != true) return;
+        var s = AppServices.Settings;
+        if (!s.DocuWareRoots.Contains(dlg.FolderName, StringComparer.OrdinalIgnoreCase)) s.DocuWareRoots.Add(dlg.FolderName);
+        s.Save();
+        BuildDwRoots();
+    }
+
+    async void DwDetect_Click(object sender, RoutedEventArgs e)
+    {
+        DwStatus.Text = "جاري البحث بالبارتشنات...";
+        var found = await Task.Run(() => DocuWare.DwArchiveIndexer.DetectRoots());
+        var s = AppServices.Settings;
+        int added = 0;
+        foreach (var f in found)
+            if (!s.DocuWareRoots.Contains(f, StringComparer.OrdinalIgnoreCase)) { s.DocuWareRoots.Add(f); added++; }
+        s.DocuWareRootsDetected = true;
+        s.Save();
+        BuildDwRoots();
+        DwStatus.Text = found.Count == 0 ? "ما لكيت مجلدات DocuWare. أضفها يدوياً." : $"لكيت {found.Count} مجلد (جديد: {added}).";
+    }
+
+    async void DwIndex_Click(object sender, RoutedEventArgs e)
+    {
+        var progress = new Progress<string>(m => DwStatus.Text = m);
+        DwStatus.Text = "جاري القراءة...";
+        AppServices.DocuWareIndexed += OnIndexed;
+        await AppServices.IndexDocuWareAsync(progress);
+    }
+
+    void OnIndexed(string msg)
+    {
+        AppServices.DocuWareIndexed -= OnIndexed;
+        Dispatcher.BeginInvoke(new Action(() => DwStatus.Text = msg));
     }
 
     void SetBasket(CabinetDefinition cab, string path)

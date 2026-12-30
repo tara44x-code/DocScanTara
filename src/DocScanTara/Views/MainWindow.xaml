@@ -108,6 +108,8 @@
         <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="10,4">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock x:Name="IndexStatusText" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="320"
+                               TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" FontSize="12"/>
                     <Button x:Name="ThemeButton" Style="{StaticResource ToolButton}" Click="Theme_Click" ToolTip="تبديل الواجهة بين الفاتح (أبيض) والداكن (أسود)">
                         <StackPanel>
                             <TextBlock x:Name="ThemeGlyph" Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center"/>

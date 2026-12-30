@@ -18,6 +18,11 @@ public sealed class AppSettings
     public double StoreFieldsWidth { get; set; } = 360;
     public int ImportGroupMode { get; set; }
     public bool DarkTheme { get; set; }
+    /// <summary>مجلدات حفظ خزائن DocuWare (مثل D:\منظومة الارشفة\وارد.000001) اللي البرنامج يقرا منها.</summary>
+    public List<string> DocuWareRoots { get; set; } = new();
+    public bool DocuWareRootsDetected { get; set; }
+    /// <summary>آخر مكان انفتح بالاستيراد وانفحص (يرجع يفتحه من الذاكرة بدون عد).</summary>
+    public List<string> ScannedFolders { get; set; } = new();
     /// <summary>مجلدات حددها المستخدم: المسار ← الخزانة (وارد أو صادر).</summary>
     public Dictionary<string, string> FolderCabinets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int LastProfileIndex { get; set; }

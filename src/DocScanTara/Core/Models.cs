@@ -69,6 +69,9 @@ public sealed class ArchivedDocument
     public string StoredBy { get; set; } = "";
     public string FilePath { get; set; } = "";
     public int Pages { get; set; }
+    /// <summary>"docuware" = مقروء من أرشيف DocuWare (للقراءة فقط). فارغ = مؤرشف ببرنامجنا.</summary>
+    public string Source { get; set; } = "";
+    public bool IsDocuWare => Source == "docuware";
     public Dictionary<string, string> Fields { get; set; } = new();
 
     [JsonIgnore]

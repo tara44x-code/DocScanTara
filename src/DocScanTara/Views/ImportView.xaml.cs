@@ -55,7 +55,12 @@ public partial class ImportView : UserControl, IPage
         BuildKindFilters();
         BuildTreeMenu();
         var last = AppServices.Settings.LastImportFolder;
-        if (Directory.Exists(last)) FolderBox.Text = last;
+        if (Directory.Exists(last))
+        {
+            FolderBox.Text = last;
+            // آخر مكان انفحص قبل: يفتح من الذاكرة مباشرة
+            if (AppServices.Settings.ScannedFolders.Contains(last, StringComparer.OrdinalIgnoreCase)) LoadFiles();
+        }
         UpdateStatus();
     }
 
@@ -136,11 +141,16 @@ public partial class ImportView : UserControl, IPage
         if (e.Key == Key.Enter) LoadFiles();
     }
 
-    void Load_Click(object sender, RoutedEventArgs e) => LoadFiles();
+    void Load_Click(object sender, RoutedEventArgs e) => LoadFiles(rescan: true);
+    void Recursive_Click(object sender, RoutedEventArgs e) => LoadFiles();
     void Cancel_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
     // ------------------------------------------------------------------ القراءة والفرز
-    async void LoadFiles()
+    /// <summary>
+    /// يفتح المكان. أول مرة يعد ويفحص الملفات، وبعدها يفتحه من الذاكرة مباشرة (بدون عد).
+    /// زر "تحديث" (rescan) يعيد العد حتى يلكى الملفات الجديدة.
+    /// </summary>
+    async void LoadFiles(bool rescan = false)
     {
         var folder = FolderBox.Text.Trim();
         if (!Directory.Exists(folder))
@@ -174,7 +184,18 @@ public partial class ImportView : UserControl, IPage
         {
             var progress = new Progress<int>(n => StatusText.Text = $"جاري قراءة المجلدات... لكيت {n:N0} ملف");
             var seen = new int[2]; // [0] كل الملفات، [1] المجلدات
-            var files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude, progress, ct, seen), ct);
+            bool fromMemory = !rescan && st.ScannedFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
+            List<FileRec> files;
+            if (fromMemory)
+            {
+                StatusText.Text = "فتح من الذاكرة...";
+                files = await Task.Run(() => FromMemory(folder, recursive, exclude), ct);
+            }
+            else
+            {
+                files = await Task.Run(() => EnumerateFiles(folder, recursive, exclude, progress, ct, seen)
+                    .Select(f => new FileRec(f.FullName, f.Name, f.LastWriteTime, f.Length)).ToList(), ct);
+            }
             if (ct.IsCancellationRequested) return;
 
             // مجلد كبير = قائمة (أسرع). مجلد صغير = صور مصغرة
@@ -184,15 +205,15 @@ public partial class ImportView : UserControl, IPage
             var root = folder.TrimEnd('\\');
             var items = files.Select(f =>
             {
-                var dir = Path.GetDirectoryName(f.FullName) ?? "";
+                var dir = Path.GetDirectoryName(f.Path) ?? "";
                 var rel = dir.Length > root.Length ? dir[(root.Length + 1)..] : "";
                 return new ThumbItem
                 {
-                    FilePath = f.FullName,
+                    FilePath = f.Path,
                     Title = f.Name,
                     Folder = rel.Length == 0 ? "(المجلد الرئيسي)" : rel,
-                    Modified = f.LastWriteTime,
-                    SubTitle = $"{f.LastWriteTime:yyyy/MM/dd}  •  {f.Length / 1024:N0} KB",
+                    Modified = f.Modified,
+                    SubTitle = $"{f.Modified:yyyy/MM/dd}  •  {f.Size / 1024:N0} KB",
                 };
             }).ToList();
 
@@ -204,6 +225,12 @@ public partial class ImportView : UserControl, IPage
                                  (recursive ? ")" : " — فعّل \"مع المجلدات الفرعية\")");
             UpdateStatus();
             await CheckStatusesAsync(items, ct);
+            if (!fromMemory && !ct.IsCancellationRequested && !st.ScannedFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            {
+                st.ScannedFolders.Add(folder);
+                st.Save();
+            }
+            if (fromMemory) StatusText.Text += "   •   (من الذاكرة — اضغط \"تحديث\" حتى يلكى الملفات الجديدة)";
             if (files.Count >= MaxFiles)
                 StatusText.Text += $"   •   (أول {MaxFiles:N0} ملف فقط — اختر مجلد أصغر)";
         }
@@ -218,6 +245,22 @@ public partial class ImportView : UserControl, IPage
             if (!ct.IsCancellationRequested) SetBusy(false);
             else if (_cts?.Token == ct) SetBusy(false);
         }
+    }
+
+    sealed record FileRec(string Path, string Name, DateTime Modified, long Size);
+
+    /// <summary>الملفات اللي انفحصت قبل تحت هذا المكان (من ذاكرة البصمات)، بدون عد المجلدات.</summary>
+    static List<FileRec> FromMemory(string folder, bool recursive, List<string> exclude)
+    {
+        var root = folder.TrimEnd('\\');
+        return AppServices.Store.Db.CachedUnder(folder)
+            .Where(r => recursive || string.Equals(Path.GetDirectoryName(r.Path), root, StringComparison.OrdinalIgnoreCase))
+            .Where(r => !exclude.Any(x => r.Path.StartsWith(x, StringComparison.OrdinalIgnoreCase)))
+            .Where(r => File.Exists(r.Path))
+            .Select(r => new FileRec(r.Path, Path.GetFileName(r.Path), new DateTime(r.MTime, DateTimeKind.Utc).ToLocalTime(), r.Size))
+            .OrderBy(r => Path.GetDirectoryName(r.Path), StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Modified)
+            .Take(MaxFiles)
+            .ToList();
     }
 
     void SetBusy(bool busy)
@@ -312,7 +355,7 @@ public partial class ImportView : UserControl, IPage
         foreach (var batch in items.Chunk(150))
         {
             ct.ThrowIfCancellationRequested();
-            var (statuses, docs) = await Task.Run(() =>
+            var (statuses, docs, dwByPath) = await Task.Run(() =>
             {
                 var infos = batch.Select(b => new FileInfo(b.FilePath)).ToList();
                 var keys = infos.Select(fi => (fi.FullName, fi.Exists ? fi.Length : 0L, fi.Exists ? fi.LastWriteTimeUtc.Ticks : 0L)).ToList();
@@ -328,13 +371,15 @@ public partial class ImportView : UserControl, IPage
                 if (fresh.Count > 0) db.CacheHashes(fresh);
                 var st = AppServices.Store.StatusOf(batch.Where(b => b.Hash != null).Select(b => b.Hash!));
                 var ids = st.Values.Where(v => v.State == FileState.Archived && v.DocId != null).Select(v => v.DocId!.Value);
-                return (st, db.GetMany(ids));
+                // كتب أرشيف DocuWare: نعرفها من مسار ملفها
+                var byPath = db.DocsByFiles(batch.Select(b => b.FilePath));
+                return (st, db.GetMany(ids.Concat(byPath.Values)), byPath);
             }, ct);
             ct.ThrowIfCancellationRequested();
 
             foreach (var it in batch)
             {
-                ApplyStatus(it, statuses, docs);
+                ApplyStatus(it, statuses, docs, dwByPath);
                 _files.Add(it);
             }
             _pending -= batch.Length;
@@ -514,9 +559,13 @@ public partial class ImportView : UserControl, IPage
         return book;
     }
 
-    void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs)
+    void ApplyStatus(ThumbItem it, Dictionary<string, FileStatus> statuses, Dictionary<long, ArchivedDocument> docs,
+        Dictionary<string, long>? dwByPath = null)
     {
         it.Status = it.Hash != null && statuses.TryGetValue(it.Hash, out var st) ? st : new FileStatus(FileState.New, null, null);
+        // كتاب بأرشيف DocuWare (انقرى فهرسه): مؤرشف، ووياه بياناته
+        if (dwByPath != null && dwByPath.TryGetValue(it.FilePath, out var dwId) && docs.TryGetValue(dwId, out var dwDoc))
+            it.Status = new FileStatus(FileState.Archived, dwDoc.CabinetId, dwId);
         it.Info = "";
         if (it.Status.State == FileState.New)
         {
@@ -533,7 +582,7 @@ public partial class ImportView : UserControl, IPage
         if (it.Status is { State: FileState.Archived, DocId: long id } && docs.TryGetValue(id, out var doc))
         {
             var cab = AppServices.Cabinets.FirstOrDefault(c => c.Id == doc.CabinetId);
-            it.Info = cab == null ? "" : string.Join("  •  ", cab.Fields
+            it.Info = cab == null ? "" : (doc.IsDocuWare ? "DocuWare  •  " : "") + string.Join("  •  ", cab.Fields
                 .Where(f => f.Type != FieldType.Memo && doc[f.Key].Length > 0)
                 .Take(4)
                 .Select(f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(doc[f.Key]) : doc[f.Key]));
@@ -549,13 +598,14 @@ public partial class ImportView : UserControl, IPage
         foreach (var g in gone) _files.Remove(g);
         var left = items.Except(gone).Where(i => i.Hash != null).ToList();
         if (left.Count == 0) { RebuildGroups(); return; }
-        var (statuses, docs) = await Task.Run(() =>
+        var (statuses, docs, dwByPath) = await Task.Run(() =>
         {
             var st = AppServices.Store.StatusOf(left.Select(i => i.Hash!));
             var ids = st.Values.Where(v => v.State == FileState.Archived && v.DocId != null).Select(v => v.DocId!.Value);
-            return (st, AppServices.Store.Db.GetMany(ids));
+            var byPath = AppServices.Store.Db.DocsByFiles(left.Select(i => i.FilePath));
+            return (st, AppServices.Store.Db.GetMany(ids.Concat(byPath.Values)), byPath);
         });
-        foreach (var it in left) ApplyStatus(it, statuses, docs);
+        foreach (var it in left) ApplyStatus(it, statuses, docs, dwByPath);
         RebuildGroups();
     }
 
@@ -906,6 +956,13 @@ public partial class ImportView : UserControl, IPage
         _pressedSelected = null;
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         if (ItemsControl.ContainerFromElement(FilesList, e.OriginalSource as DependencyObject) is not ListBoxItem item) return;
+        if (e.ClickCount == 2 && item.DataContext is ThumbItem book)
+        {
+            // ضغطتين: يفتح الكتاب بنافذة (مؤرشف أو غير مؤرشف)
+            e.Handled = true;
+            OpenBook(book);
+            return;
+        }
         _dragStart = e.GetPosition(FilesList);
         if (item.IsSelected)
         {
@@ -940,6 +997,19 @@ public partial class ImportView : UserControl, IPage
         _pressedSelected = null;
     }
 
+    /// <summary>المؤرشف ببرنامجنا يفتح ببياناته، والباقي (غير مؤرشف أو بـ DocuWare) يفتح بالعارض.</summary>
+    void OpenBook(ThumbItem book)
+    {
+        var owner = Window.GetWindow(this);
+        if (book.Status is { State: FileState.Archived, DocId: long id, CabinetId: { } cabId }
+            && AppServices.Cabinets.FirstOrDefault(c => c.Id == cabId) is { } cab)
+        {
+            new DocumentWindow(cab, id) { Owner = owner }.ShowDialog();
+            return;
+        }
+        new ViewerWindow(book) { Owner = owner }.Show();
+    }
+
     // ------------------------------------------------------------------ كليك يمين
     void BuildContextMenu()
     {
@@ -951,6 +1021,10 @@ public partial class ImportView : UserControl, IPage
                 mi.Click += async (_, _) => await SendSelectedAsync(cab, old);
                 menu.Items.Add(mi);
             }
+        var open = new MenuItem { Header = "فتح الكتاب  (ضغطتين)", FontWeight = FontWeights.SemiBold };
+        open.Click += (_, _) => { if (FilesList.SelectedItem is ThumbItem t) OpenBook(t); };
+        menu.Items.Insert(0, open);
+        menu.Items.Insert(1, new Separator());
         menu.Items.Add(new Separator());
         var attach = new MenuItem { Header = "اجمع المحدد: كتاب + مرفقاته" };
         attach.Click += (s, e) => Attach_Click(s, e);

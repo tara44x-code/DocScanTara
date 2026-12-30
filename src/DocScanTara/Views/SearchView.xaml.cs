@@ -28,7 +28,7 @@ public sealed class SearchRow
 /// </summary>
 public partial class SearchView : UserControl, IPage
 {
-    const string AllId = "*", CabKey = "__CAB";
+    const string AllId = "*", CabKey = "__CAB", SrcKey = "__SRC";
     readonly Dictionary<string, TextBox> _filters = new();
     readonly Dictionary<string, (TextBox From, TextBox To)> _ranges = new();
     TextBox? _storedFrom, _storedTo;
@@ -138,6 +138,7 @@ public partial class SearchView : UserControl, IPage
             });
         ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "الصفحات", Binding = new Binding(nameof(SearchRow.Pages)) });
         ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "تاريخ الحفظ", Binding = new Binding(nameof(SearchRow.StoredAt)), SortMemberPath = nameof(SearchRow.StoredSort) });
+        ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "محفوظ بـ", Binding = new Binding($"Display[{SrcKey}]"), SortMemberPath = $"Sort[{SrcKey}]" });
         ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "رقم الأرشفة", Binding = new Binding(nameof(SearchRow.Id)) });
         RunSearch();
     }
@@ -247,6 +248,7 @@ public partial class SearchView : UserControl, IPage
                 sort[f.Key] = norm.Length > 0 && norm.All(char.IsDigit) ? norm.PadLeft(15, '0') : norm;
             }
             display[CabKey] = sort[CabKey] = CabName(d.CabinetId);
+            display[SrcKey] = sort[SrcKey] = d.IsDocuWare ? "DocuWare" : "البرنامج";
             return new SearchRow { Doc = d, Display = display, Sort = sort };
         }).ToList();
         ResultsGrid.ItemsSource = _rows;

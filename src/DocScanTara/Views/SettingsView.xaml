@@ -32,6 +32,21 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
+                    <TextBlock Text="أرشيف DocuWare (قراءة فقط)" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="مجلدات حفظ خزائن DocuWare (مثل وارد.000001 و File_cab.000001). البرنامج يقرا منها بيانات كل كتاب (الرقم، التاريخ، الموضوع، الجهة...) حتى تبحث بيها، وما يغيّر بيها أي شي. أول مرة يقرا الكل، وبعدها الجديد بس."/>
+                    <ItemsControl x:Name="DwRootsList" Margin="0,8,0,0"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="إضافة مجلد..." Click="DwAdd_Click"/>
+                        <Button Content="اكتشاف تلقائي" Click="DwDetect_Click"/>
+                        <Button Content="تحديث الفهرس الآن" Style="{StaticResource PrimaryButton}" Click="DwIndex_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="DwStatus" Margin="0,6,0,0" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
                     <TextBlock Text="النسخ الاحتياطي" FontWeight="Bold" FontSize="15"/>
                     <TextBlock Style="{StaticResource Hint}" Text="ينسخ قاعدة البيانات وكل ملفات الأرشيف بملف مضغوط واحد. يفضل يكون على قرص ثاني أو فلاشة."/>
                     <DockPanel Margin="0,6,0,0">

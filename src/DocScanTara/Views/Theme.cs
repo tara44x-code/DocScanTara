@@ -35,6 +35,8 @@ public static class Theme
             var color = dark ? (Color)ColorConverter.ConvertFromString(Dark[key]) : _light[key];
             if (brush.IsFrozen) res[key] = new SolidColorBrush(color);
             else brush.Color = color;
+            // المفاتيح بقاموس التطبيق المدمج (لو موجودة) نخليها نفس الفرشاة
+            if (!ReferenceEquals(res[key], brush) && res[key] is SolidColorBrush nb && !nb.IsFrozen) nb.Color = color;
         }
         IsDark = dark;
     }
