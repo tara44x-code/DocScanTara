@@ -1,45 +1,125 @@
 <UserControl x:Class="DocScanTara.Views.SearchView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:DocScanTara.Views"
              AllowDrop="True" Drop="UserControl_Drop">
+    <UserControl.Resources>
+        <Style x:Key="ScopeTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="7" Padding="18,7" Background="Transparent" Margin="1,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Primary}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
+    </UserControl.Resources>
+
     <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="البحث في الأرشيف" Style="{StaticResource Title}"/>
+        <!-- العنوان + نطاق البحث: الوارد / الصادر / الاثنين -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock DockPanel.Dock="Left" Text="البحث" Style="{StaticResource Title}" Margin="6,0,16,0" VerticalAlignment="Center"/>
+            <Border DockPanel.Dock="Left" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                    CornerRadius="10" Padding="3" VerticalAlignment="Center">
+                <StackPanel x:Name="ScopePanel" Orientation="Horizontal"/>
+            </Border>
+            <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Click="Export_Click" ToolTip="حفظ النتائج كملف يفتح بـ Excel">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE9F9;" Style="{StaticResource Glyph}" Margin="0,0,6,0"/>
+                        <TextBlock Text="تصدير Excel"/>
+                    </StackPanel>
+                </Button>
+                <Button Click="PrintList_Click" ToolTip="طباعة النتائج كسجل">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE749;" Style="{StaticResource Glyph}" Margin="0,0,6,0"/>
+                        <TextBlock Text="طباعة سجل"/>
+                    </StackPanel>
+                </Button>
+                <Button Click="CheckFile_Click" ToolTip="اختر ملف (صورة أو PDF) والبرنامج يكلك إذا مؤرشف. أو اسحب الملف وافلته هنا">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8E5;" Style="{StaticResource Glyph}" Margin="0,0,6,0"/>
+                        <TextBlock Text="فحص ملف"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </DockPanel>
 
-        <Border DockPanel.Dock="Top" Style="{StaticResource Card}">
-            <StackPanel>
-                <WrapPanel>
-                    <TextBlock Text="الخزانة:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox x:Name="CabinetBox" Width="160" SelectionChanged="Cabinet_SelectionChanged"/>
-                    <TextBlock Text="بحث عام:" VerticalAlignment="Center" Margin="16,0,6,0"/>
-                    <TextBox x:Name="FreeTextBox" Width="320" KeyDown="Input_KeyDown"
-                             ToolTip="اكتب أي كلمة أو رقم، يدور بكل الحقول. (أ/ا و ة/ه و ى/ي تعتبر نفس الحرف)"/>
-                    <TextBlock x:Name="DateLabel" VerticalAlignment="Center" Margin="16,0,6,0"/>
-                    <TextBlock Text="من" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <DatePicker x:Name="FromDate" Width="130"/>
-                    <TextBlock Text="إلى" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <DatePicker x:Name="ToDate" Width="130"/>
-                </WrapPanel>
-                <WrapPanel x:Name="FiltersPanel" Margin="0,8,0,0"/>
-                <WrapPanel Margin="0,8,0,0">
-                    <Button Content="بحث" Style="{StaticResource PrimaryButton}" Click="Search_Click" MinWidth="110" IsDefault="True"/>
-                    <Button Content="مسح الحقول" Click="Clear_Click"/>
-                    <Button Content="تصدير النتائج (Excel)" Click="Export_Click"/>
-                    <Button Content="طباعة سجل" Click="PrintList_Click"/>
-                    <Button Click="CheckFile_Click" ToolTip="اختر ملف (صورة أو PDF) والبرنامج يكلك إذا مؤرشف ويعرض بياناته. أو اسحب الملف وافلته هنا.">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8E5;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
-                            <TextBlock Text="فحص ملف: هل هو مؤرشف؟"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="330" MinWidth="260"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="*" MinWidth="300"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="380" MinWidth="200"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- نافذة البحث (مثل Search Dialog) -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0" Padding="12,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
+                                    ToolTip="و: الكتاب لازم يطابق كل الحقول اللي مليتها. أو: يكفي يطابق حقل واحد منها">
+                            <RadioButton x:Name="AndRadio" Content="كل الحقول (و)" IsChecked="True" Margin="0,0,14,0"/>
+                            <RadioButton x:Name="OrRadio" Content="أي حقل (أو)"/>
                         </StackPanel>
-                    </Button>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
+                        <UniformGrid Columns="2">
+                            <Button Content="بحث  (Enter)" Style="{StaticResource PrimaryButton}" Click="Search_Click" MinHeight="38"/>
+                            <Button Content="مسح الحقول" Click="Clear_Click"/>
+                        </UniformGrid>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="بحث عام (بكل الحقول)" FontWeight="SemiBold"/>
+                            <TextBox x:Name="FreeTextBox" KeyDown="Input_KeyDown"
+                                     ToolTip="اكتب أي كلمة أو رقم، يدور بكل الحقول. (أ/ا و ة/ه و ى/ي تعتبر نفس الحرف)"/>
+                            <Border Height="1" Background="{StaticResource Border}" Margin="0,10,0,6"/>
+                            <Grid x:Name="FieldsGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" MaxWidth="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
 
-        <TextBlock DockPanel.Dock="Bottom" x:Name="StatusText" Margin="8,4" FontWeight="SemiBold"/>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
 
-        <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  SelectionMode="Extended" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="{StaticResource Subtle}" RowHeight="30" MouseDoubleClick="Results_MouseDoubleClick"
-                  Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}"/>
+            <!-- قائمة النتائج (مثل Result list) -->
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" x:Name="StatusText" Margin="4,0,4,6" FontWeight="SemiBold" FontSize="14"/>
+                <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          SelectionMode="Extended" CanUserSortColumns="True" RowHeight="32"
+                          SelectionChanged="Results_SelectionChanged" MouseDoubleClick="Results_MouseDoubleClick"
+                          ToolTip="اضغط مرة: يبين الكتاب جنبه. ضغطتين: يفتح الكتاب وبياناته. اضغط على عنوان العمود حتى ترتب"/>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+            <!-- عارض الكتاب (مثل DocuWare Viewer) -->
+            <v:PageViewer x:Name="Preview" Grid.Column="4"/>
+        </Grid>
     </DockPanel>
 </UserControl>

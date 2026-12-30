@@ -15,15 +15,26 @@ public sealed class SearchRow
     public ArchivedDocument Doc { get; init; } = null!;
     public long Id => Doc.Id;
     public string StoredAt => Doc.StoredAt.ToString("yyyy/MM/dd HH:mm");
+    public string StoredSort => Doc.StoredAt.ToString("yyyyMMddHHmm");
     public int Pages => Doc.Pages;
     public Dictionary<string, string> Display { get; init; } = new();
+    /// <summary>قيم الترتيب: الأرقام مملوءة بأصفار والتواريخ بصيغة سنة-شهر-يوم حتى يصير الترتيب صحيح.</summary>
+    public Dictionary<string, string> Sort { get; init; } = new();
 }
 
+/// <summary>
+/// البحث مثل DocuWare: نافذة حقول (ووية التاريخ من – إلى)، و/أو، قائمة نتائج،
+/// والكتاب يبين جنبها. النطاق: الوارد وحده، الصادر وحده، أو الاثنين.
+/// </summary>
 public partial class SearchView : UserControl, IPage
 {
     const string AllId = "*", CabKey = "__CAB";
     readonly Dictionary<string, TextBox> _filters = new();
+    readonly Dictionary<string, (TextBox From, TextBox To)> _ranges = new();
+    TextBox? _storedFrom, _storedTo;
     List<SearchRow> _rows = new();
+    List<CabinetDefinition> _scopes = new();
+    CabinetDefinition? _cab;
     bool _ready;
 
     public SearchView()
@@ -42,72 +53,126 @@ public partial class SearchView : UserControl, IPage
     {
         if (_ready || AppServices.Settings == null) return;
         _ready = true;
-        var items = new List<CabinetDefinition>();
+        _scopes = new List<CabinetDefinition>(AppServices.Cabinets);
         if (AppServices.Cabinets.Count > 1)
         {
-            // "الكل": حقول كل الخزائن (الحقل المشترك مثل رقم الكتاب ينبحث بيه بالصادر والوارد سوية)
-            items.Add(new CabinetDefinition
+            // "الاثنين": حقول كل الخزائن (الحقل المشترك مثل رقم الكتاب ينبحث بيه بالصادر والوارد سوية)
+            _scopes.Add(new CabinetDefinition
             {
                 Id = AllId,
-                Name = "الكل (" + string.Join(" و", AppServices.Cabinets.Select(c => c.Name)) + ")",
+                Name = "الاثنين معاً",
                 Fields = AppServices.Cabinets.SelectMany(c => c.Fields).GroupBy(f => f.Key).Select(g => g.First()).ToList(),
             });
         }
-        items.AddRange(AppServices.Cabinets);
-        CabinetBox.ItemsSource = items;
-        CabinetBox.SelectedIndex = 0;
+        ScopePanel.Children.Clear();
+        foreach (var c in _scopes)
+        {
+            var rb = new RadioButton { Content = c.Name, Tag = c, GroupName = "Scope", Style = (Style)FindResource("ScopeTab") };
+            rb.Checked += (_, _) => SetScope(c);
+            ScopePanel.Children.Add(rb);
+        }
+        ((RadioButton)ScopePanel.Children[ScopePanel.Children.Count - 1]).IsChecked = true; // الافتراضي: الاثنين
     }
 
-    /// <summary>من القائمة الجانبية: اختيار خزانة معينة أو "*" للكل.</summary>
+    /// <summary>من القائمة الجانبية: اختيار خزانة معينة أو "*" للاثنين.</summary>
     public void SelectCabinet(string? id)
     {
         Init();
-        if (id == null || CabinetBox.ItemsSource is not IEnumerable<CabinetDefinition> items) return;
-        var target = items.FirstOrDefault(c => c.Id == id);
-        if (target != null && !ReferenceEquals(CabinetBox.SelectedItem, target)) CabinetBox.SelectedItem = target;
+        if (id == null) return;
+        foreach (var child in ScopePanel.Children)
+            if (child is RadioButton { Tag: CabinetDefinition c } rb && c.Id == id) rb.IsChecked = true;
     }
 
-    CabinetDefinition? Cab => CabinetBox.SelectedItem as CabinetDefinition;
-    bool IsAll => Cab?.Id == AllId;
+    CabinetDefinition? Cab => _cab;
+    bool IsAll => _cab?.Id == AllId;
     static string CabName(string id) => AppServices.Cabinets.FirstOrDefault(c => c.Id == id)?.Name ?? id;
-    FieldDefinition? DateField => Cab?.Fields.FirstOrDefault(f => f.Type == FieldType.Date);
 
-    void Cabinet_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    // ------------------------------------------------------------------ الحقول (نافذة البحث)
+    void SetScope(CabinetDefinition cab)
     {
-        if (Cab is not { } cab) return;
-        // حقول البحث
-        FiltersPanel.Children.Clear();
+        // نحتفظ باللي مكتوب حتى ما يضيع لما تبدل بين الوارد والصادر
+        var keep = _filters.ToDictionary(kv => kv.Key, kv => kv.Value.Text);
+        var keepRanges = _ranges.ToDictionary(kv => kv.Key, kv => (kv.Value.From.Text, kv.Value.To.Text));
+        var keepStored = (_storedFrom?.Text ?? "", _storedTo?.Text ?? "");
+        _cab = cab;
+
+        FieldsGrid.Children.Clear();
+        FieldsGrid.RowDefinitions.Clear();
         _filters.Clear();
+        _ranges.Clear();
+        int row = 0;
         foreach (var f in cab.Fields.Where(f => f.Type != FieldType.Memo))
         {
-            var sp = new StackPanel { Margin = new Thickness(0, 0, 10, 4) };
-            sp.Children.Add(new TextBlock { Text = f.Label, FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("Muted") });
-            var tb = new TextBox { Width = 170 };
-            tb.KeyDown += Input_KeyDown;
-            if (f.Type == FieldType.Date) tb.ToolTip = "مثال: 2026 أو تاريخ كامل 02/12/2026";
-            sp.Children.Add(tb);
-            FiltersPanel.Children.Add(sp);
-            _filters[f.Key] = tb;
+            AddLabel(f.Label, row);
+            if (f.Type == FieldType.Date)
+            {
+                var (from, to) = AddRange(row, keepRanges.TryGetValue(f.Key, out var r) ? r : ("", ""));
+                _ranges[f.Key] = (from, to);
+            }
+            else
+            {
+                var tb = new TextBox { Text = keep.GetValueOrDefault(f.Key) ?? "" };
+                if (f.IsMulti) tb.ToolTip = "يدور بأي اسم من الأسماء المحفوظة";
+                tb.KeyDown += Input_KeyDown;
+                Grid.SetRow(tb, row);
+                Grid.SetColumn(tb, 1);
+                FieldsGrid.Children.Add(tb);
+                _filters[f.Key] = tb;
+            }
+            row++;
         }
-        DateLabel.Text = DateField != null ? DateField.Label + ":" : "";
+        AddLabel("تاريخ الحفظ", row);
+        (_storedFrom, _storedTo) = AddRange(row, keepStored);
 
-        // أعمدة النتائج
+        // أعمدة النتائج بنفس ترتيب DocuWare
         ResultsGrid.Columns.Clear();
-        ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "رقم الأرشفة", Binding = new Binding(nameof(SearchRow.Id)) });
         if (IsAll)
-            ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "الخزانة", Binding = new Binding($"Display[{CabKey}]"), FontWeight = FontWeights.SemiBold });
+            ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "الخزانة", Binding = new Binding($"Display[{CabKey}]"), SortMemberPath = $"Sort[{CabKey}]", FontWeight = FontWeights.SemiBold });
         foreach (var f in cab.Fields)
             ResultsGrid.Columns.Add(new DataGridTextColumn
             {
                 Header = f.Label,
                 Binding = new Binding($"Display[{f.Key}]"),
-                MaxWidth = f.Type == FieldType.Memo ? 300 : 260,
+                SortMemberPath = $"Sort[{f.Key}]",
+                MaxWidth = f.Type == FieldType.Memo ? 300 : 280,
             });
         ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "الصفحات", Binding = new Binding(nameof(SearchRow.Pages)) });
-        ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "تاريخ الأرشفة", Binding = new Binding(nameof(SearchRow.StoredAt)) });
-        ResultsGrid.ItemsSource = null;
-        _rows.Clear();
+        ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "تاريخ الحفظ", Binding = new Binding(nameof(SearchRow.StoredAt)), SortMemberPath = nameof(SearchRow.StoredSort) });
+        ResultsGrid.Columns.Add(new DataGridTextColumn { Header = "رقم الأرشفة", Binding = new Binding(nameof(SearchRow.Id)) });
         RunSearch();
+    }
+
+    void AddLabel(string text, int row)
+    {
+        FieldsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var l = new TextBlock { Text = text, Margin = new Thickness(0, 9, 8, 0), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        Grid.SetRow(l, row);
+        FieldsGrid.Children.Add(l);
+    }
+
+    /// <summary>حقل تاريخ من – إلى (مثل DocuWare). تكتب 1/12/26 ويترتب وحده.</summary>
+    (TextBox From, TextBox To) AddRange(int row, (string From, string To) keep)
+    {
+        var from = new TextBox { Text = keep.From, FlowDirection = FlowDirection.LeftToRight, ToolTip = "من تاريخ — مثلاً 1/12/26" };
+        var to = new TextBox { Text = keep.To, FlowDirection = FlowDirection.LeftToRight, ToolTip = "إلى تاريخ (اتركه فارغ = نفس اليوم)" };
+        DateBoxes.AutoFormat(from);
+        DateBoxes.AutoFormat(to);
+        from.KeyDown += Input_KeyDown;
+        to.KeyDown += Input_KeyDown;
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        var dash = new TextBlock { Text = "–", Margin = new Thickness(4, 6, 4, 0) };
+        Grid.SetColumn(dash, 1);
+        Grid.SetColumn(to, 2);
+        g.Children.Add(from);
+        g.Children.Add(dash);
+        g.Children.Add(to);
+        Grid.SetRow(g, row);
+        Grid.SetColumn(g, 1);
+        FieldsGrid.Children.Add(g);
+        return (from, to);
     }
 
     void Input_KeyDown(object sender, KeyEventArgs e)
@@ -121,10 +186,15 @@ public partial class SearchView : UserControl, IPage
     {
         FreeTextBox.Text = "";
         foreach (var tb in _filters.Values) tb.Text = "";
-        FromDate.SelectedDate = ToDate.SelectedDate = null;
+        foreach (var (f, t) in _ranges.Values) { f.Text = ""; t.Text = ""; }
+        if (_storedFrom != null) _storedFrom.Text = "";
+        if (_storedTo != null) _storedTo.Text = "";
         RunSearch();
     }
 
+    static DateTime? ParseDate(TextBox? tb) => tb != null && ArabicText.TryParseDate(tb.Text, out var d) ? d : null;
+
+    // ------------------------------------------------------------------ تنفيذ البحث
     void RunSearch()
     {
         if (Cab is not { } cab) return;
@@ -133,26 +203,32 @@ public partial class SearchView : UserControl, IPage
         foreach (var (k, tb) in _filters)
         {
             var v = tb.Text.Trim();
-            if (v.Length == 0) continue;
-            var f = cab.Fields.First(x => x.Key == k);
-            // التاريخ: نحول dd/MM/yyyy إلى صيغة التخزين حتى يطابق
-            if (f.Type == FieldType.Date && ArabicText.TryParseDate(v, out var d)) v = ArabicText.ToStorageDate(d);
-            filters[k] = v;
+            if (v.Length > 0) filters[k] = v;
         }
+        var ranges = new Dictionary<string, (DateTime? From, DateTime? To)>();
+        foreach (var (k, (f, t)) in _ranges)
+        {
+            var from = ParseDate(f);
+            var to = ParseDate(t) ?? from; // تاريخ واحد بس = نفس اليوم
+            if (from.HasValue || to.HasValue) ranges[k] = (from, to);
+        }
+        var storedFrom = ParseDate(_storedFrom);
+        var storedTo = ParseDate(_storedTo) ?? storedFrom;
+        bool or = OrRadio.IsChecked == true;
 
-        // الكل = نبحث بكل خزانة ونجمع النتائج
+        // الاثنين = نبحث بكل خزانة ونجمع النتائج
         var targets = IsAll ? AppServices.Cabinets : new List<CabinetDefinition> { cab };
         var docs = new List<ArchivedDocument>();
         bool truncated = false;
         foreach (var t in targets)
         {
-            // إذا مليت حقل ما موجود بهاي الخزانة (مثل "الجهة الوارد منها" بالصادر) نتخطاها
-            if (filters.Keys.Any(k => t.Fields.All(f => f.Key != k))) continue;
-            var q = new ArchiveDb.SearchQuery { Cabinet = t.Id, FreeText = FreeTextBox.Text };
-            foreach (var kv in filters) q.Contains[kv.Key] = kv.Value;
-            q.DateField = t.Fields.FirstOrDefault(f => f.Type == FieldType.Date)?.Key;
-            q.From = FromDate.SelectedDate;
-            q.To = ToDate.SelectedDate;
+            var keys = t.Fields.Select(f => f.Key).ToHashSet();
+            // بـ "و": إذا مليت حقل ما موجود بهاي الخزانة نتخطاها. بـ "أو": نبحث بالحقول الموجودة بس
+            if (!or && filters.Keys.Concat(ranges.Keys).Any(k => !keys.Contains(k))) continue;
+            var q = new ArchiveDb.SearchQuery { Cabinet = t.Id, FreeText = FreeTextBox.Text, Or = or, StoredFrom = storedFrom, StoredTo = storedTo };
+            foreach (var kv in filters.Where(kv => keys.Contains(kv.Key))) q.Contains[kv.Key] = kv.Value;
+            foreach (var kv in ranges.Where(kv => keys.Contains(kv.Key))) q.DateRanges[kv.Key] = kv.Value;
+            if (or && filters.Count + ranges.Count > 0 && q.Contains.Count + q.DateRanges.Count == 0) continue;
             var found = AppServices.Store.Db.Search(q);
             truncated |= found.Count >= q.Limit;
             docs.AddRange(found);
@@ -161,19 +237,33 @@ public partial class SearchView : UserControl, IPage
 
         _rows = docs.Select(d =>
         {
-            var display = cab.Fields.ToDictionary(f => f.Key,
-                f => f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(d[f.Key]) : d[f.Key]);
-            display[CabKey] = CabName(d.CabinetId);
-            return new SearchRow { Doc = d, Display = display };
+            var display = new Dictionary<string, string>();
+            var sort = new Dictionary<string, string>();
+            foreach (var f in cab.Fields)
+            {
+                var raw = d[f.Key];
+                display[f.Key] = f.Type == FieldType.Date ? ArabicText.DisplayFromStorage(raw) : raw;
+                var norm = ArabicText.Normalize(raw);
+                sort[f.Key] = norm.Length > 0 && norm.All(char.IsDigit) ? norm.PadLeft(15, '0') : norm;
+            }
+            display[CabKey] = sort[CabKey] = CabName(d.CabinetId);
+            return new SearchRow { Doc = d, Display = display, Sort = sort };
         }).ToList();
         ResultsGrid.ItemsSource = _rows;
+        Preview.Clear();
 
         var summary = IsAll
-            ? "  (" + string.Join("، ", AppServices.Cabinets.Select(c => $"{c.Name}: {docs.Count(d => d.CabinetId == c.Id)}")) + ")"
+            ? "  (" + string.Join("، ", AppServices.Cabinets.Select(c => $"{c.Name}: {docs.Count(d => d.CabinetId == c.Id):N0}")) + ")"
             : "";
         StatusText.Text = truncated
-            ? $"النتائج: أول {docs.Count}{summary} — ضيّق البحث لنتائج أدق"
-            : $"النتائج: {docs.Count}{summary}";
+            ? $"النتائج: أول {docs.Count:N0}{summary} — ضيّق البحث لنتائج أدق"
+            : $"النتائج: {docs.Count:N0} كتاب{summary}";
+    }
+
+    async void Results_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is SearchRow row)
+            await Preview.LoadAsync(ArchiveStore.Files(row.Doc).Where(File.Exists).ToList());
     }
 
     void Results_MouseDoubleClick(object sender, MouseButtonEventArgs e)

@@ -86,6 +86,22 @@ public sealed class AppSettings
         // الملفات القديمة: الأسماء والمرفقات تصير متعددة القيم إذا ما محدد غير هيج
         foreach (var f in file.Cabinets.SelectMany(c => c.Fields))
             if (f.Multi == null && f.Key is "PERSON" or "ATTACHMENTS") f.Multi = true;
+        // الصادر: نفس حقول DocuWare (الجهة الصادر منها الكتاب + مجلس تحقيقي + جولات تفتيشية)
+        if (file.Cabinets.FirstOrDefault(c => c.Id == "outgoing") is { } outCab)
+        {
+            bool changed = false;
+            var to = outCab.Fields.FirstOrDefault(f => f.Key == "TO_ENTITY");
+            if (to != null && to.Label == "الجهة المرسل إليها الكتاب") { to.Label = "الجهة الصادر منها الكتاب"; changed = true; }
+            int at = outCab.Fields.FindIndex(f => f.Key == "ATTACHMENTS") + 1;
+            if (at <= 0) at = outCab.Fields.Count;
+            foreach (var (key, label) in new[] { ("INVESTIGATION", "مجلس تحقيقي"), ("INSPECTION", "جولات تفتيشية") })
+                if (outCab.Fields.All(f => f.Key != key))
+                {
+                    outCab.Fields.Insert(Math.Min(at++, outCab.Fields.Count), new FieldDefinition { Key = key, Label = label, Suggest = true });
+                    changed = true;
+                }
+            if (changed) File.WriteAllText(CabinetsPath, JsonSerializer.Serialize(new CabinetsFile { Cabinets = file.Cabinets }, Json));
+        }
         return file.Cabinets;
     }
 

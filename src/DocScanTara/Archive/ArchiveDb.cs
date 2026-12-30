@@ -204,6 +204,13 @@ public sealed class ArchiveDb
         public string? DateField { get; set; }
         public DateTime? From { get; set; }
         public DateTime? To { get; set; }
+        /// <summary>مثل DocuWare: AND = كل الحقول لازم تطابق، OR = يكفي حقل واحد.</summary>
+        public bool Or { get; set; }
+        /// <summary>من تاريخ – إلى تاريخ لكل حقل تاريخ.</summary>
+        public Dictionary<string, (DateTime? From, DateTime? To)> DateRanges { get; } = new();
+        /// <summary>تاريخ الحفظ (Storage date) من – إلى.</summary>
+        public DateTime? StoredFrom { get; set; }
+        public DateTime? StoredTo { get; set; }
         public int Limit { get; set; } = 3000;
     }
 
@@ -214,13 +221,26 @@ public sealed class ArchiveDb
         var sql = "SELECT d.id, d.cabinet, d.stored_at, d.stored_by, d.file_path, d.pages FROM documents d WHERE d.cabinet=$c AND d.deleted=0";
         cmd.Parameters.AddWithValue("$c", q.Cabinet);
         int i = 0;
+        var conds = new List<string>();
         foreach (var (k, v) in q.Contains.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)))
         {
-            sql += $" AND EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$k{i} AND f.norm LIKE $v{i})";
+            conds.Add($"EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$k{i} AND f.norm LIKE $v{i})");
             cmd.Parameters.AddWithValue($"$k{i}", k);
             cmd.Parameters.AddWithValue($"$v{i}", "%" + ArabicText.Normalize(v) + "%");
             i++;
         }
+        foreach (var (k, (from, to)) in q.DateRanges.Where(kv => kv.Value.From.HasValue || kv.Value.To.HasValue))
+        {
+            var cnd = $"EXISTS(SELECT 1 FROM field_values f WHERE f.doc_id=d.id AND f.field=$dk{i} AND f.value<>''";
+            cmd.Parameters.AddWithValue($"$dk{i}", k);
+            if (from.HasValue) { cnd += $" AND f.value>=$df{i}"; cmd.Parameters.AddWithValue($"$df{i}", ArabicText.ToStorageDate(from.Value)); }
+            if (to.HasValue) { cnd += $" AND f.value<=$dt{i}"; cmd.Parameters.AddWithValue($"$dt{i}", ArabicText.ToStorageDate(to.Value)); }
+            conds.Add(cnd + ")");
+            i++;
+        }
+        if (conds.Count > 0) sql += " AND (" + string.Join(q.Or ? " OR " : " AND ", conds) + ")";
+        if (q.StoredFrom.HasValue) { sql += " AND substr(d.stored_at,1,10)>=$sf"; cmd.Parameters.AddWithValue("$sf", ArabicText.ToStorageDate(q.StoredFrom.Value)); }
+        if (q.StoredTo.HasValue) { sql += " AND substr(d.stored_at,1,10)<=$st"; cmd.Parameters.AddWithValue("$st", ArabicText.ToStorageDate(q.StoredTo.Value)); }
         if (!string.IsNullOrWhiteSpace(q.FreeText))
         {
             // كل كلمة لازم تكون موجودة بأي حقل
